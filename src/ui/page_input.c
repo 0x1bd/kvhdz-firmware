@@ -6,16 +6,9 @@
 
 #include "core/app_state.h"
 #include "core/common.hh"
-#include "core/dvr.h"
-#include "core/ht.h"
-#include "core/input_device.h"
-#include "core/osd.h"
-#include "core/sleep_mode.h"
+#include "core/input_actions.h"
 
 #include "lang/language.h"
-#include "ui/page_fans.h"
-#include "ui/page_source.h"
-#include "ui/ui_image_setting.h"
 
 /**
  * Various enumerations and typedefs
@@ -34,43 +27,11 @@ typedef enum page_input_rows {
     ROW_COUNT
 } rowType_t;
 
-typedef struct Action {
-    uint16_t id;
-    const char *name;
-    union {
-        void(*const btnFunction);
-        void (*const rollerFunction)(uint8_t);
-    } functionPtr;
-} action_t;
-
 /**
  * Compile-unit local variables, constants and fields
  */
 static lv_coord_t col_dsc[] = {UI_INPUT_COLS};
 static lv_coord_t row_dsc[] = {UI_INPUT_ROWS};
-
-static void nop() {}
-static void rollerNop(uint8_t key) { (void)key; }
-
-static const action_t btnActions[] = {
-    {.id = 10, .name = "None", .functionPtr = &nop},
-    {.id = 0, .name = "Toggle OSD", .functionPtr = &osd_toggle},
-    {.id = 1, .name = "Main menu", .functionPtr = &app_switch_to_menu},
-    {.id = 2, .name = "Toggle DVR", .functionPtr = &dvr_toggle},
-    {.id = 3, .name = "Center HT", .functionPtr = &ht_set_center_position},
-    {.id = 4, .name = "Calibrate HT", .functionPtr = &ht_calibrate},
-    {.id = 5, .name = "Go Sleep!", .functionPtr = &go_sleep},
-    {.id = 6, .name = "Toggle fan speed", .functionPtr = &step_topfan},
-    {.id = 7, .name = "Star DVR", .functionPtr = &dvr_star},
-    {.id = 8, .name = "Toggle source", .functionPtr = &source_toggle},
-    {.id = 9, .name = "Cycle source", .functionPtr = &source_cycle},
-};
-
-static const action_t rollerActions[] = {
-    {.id = 3, .name = "None", .functionPtr = &rollerNop},
-    {.id = 0, .name = "Switch channel", .functionPtr = &tune_channel},
-    {.id = 1, .name = "Change fan speed", .functionPtr = &change_topfan},
-    {.id = 2, .name = "Panel Brightness", .functionPtr = &change_oled_brightness}};
 
 static rowType_t selectedRow = ROW_COUNT;
 static lv_obj_t *pageItems[ROW_COUNT];
@@ -89,30 +50,6 @@ static void build_options_string(const action_t *const actions, size_t size, cha
     }
 }
 
-/**
- * Get the action_t item from btnActions by the given id
- * @return The action_t item or NULL if id was not found
- */
-static const action_t *actionFromId(const action_t *const actions, size_t size, uint16_t id) {
-    for (size_t i = 0; i < size; i++) {
-        if (actions[i].id == id) {
-            return &actions[i];
-        }
-    }
-
-    return NULL;
-}
-static const action_t *btnActionFromId(uint16_t id) { return actionFromId(btnActions, ARRAY_SIZE(btnActions), id); }
-static const action_t *rollerActionFromId(uint16_t id) { return actionFromId(rollerActions, ARRAY_SIZE(rollerActions), id); }
-
-/**
- * Get the array index of the action that has the given id.
- */
-static size_t indexFromId(const action_t *const actions, size_t size, uint16_t id) {
-    return actionFromId(actions, size, id) - actions;
-}
-static size_t btnIndexFromId(uint16_t id) { return indexFromId(btnActions, ARRAY_SIZE(btnActions), (id)); }
-static size_t rollerIndexFromId(uint16_t id) { return indexFromId(rollerActions, ARRAY_SIZE(rollerActions), (id)); }
 
 /**
  * Update the UI elements as the user navigates the page
@@ -121,18 +58,6 @@ static void reset_dropdown_styles() {
     for (rowType_t i = 0; i < BACK_BTN; i++) {
         dropdown_set_focus(pageItems[i], false);
     }
-}
-
-/**
- * Pick the associated function pointers for the globally configured actions
- */
-static void update_inputs() {
-    roller_callback = rollerActionFromId(g_setting.inputs.roller)->functionPtr.rollerFunction;
-    btn_click_callback = btnActionFromId(g_setting.inputs.left_click)->functionPtr.btnFunction;
-    btn_press_callback = btnActionFromId(g_setting.inputs.left_press)->functionPtr.btnFunction;
-    rbtn_click_callback = btnActionFromId(g_setting.inputs.right_click)->functionPtr.btnFunction;
-    rbtn_press_callback = btnActionFromId(g_setting.inputs.right_press)->functionPtr.btnFunction;
-    rbtn_double_click_callback = btnActionFromId(g_setting.inputs.right_double_click)->functionPtr.btnFunction;
 }
 
 /**
@@ -172,7 +97,7 @@ static void accept_dropdown(lv_obj_t *obj) {
         }
     }
 
-    update_inputs();
+    input_actions_apply();
     lv_event_send(obj, LV_EVENT_RELEASED, NULL);
     lv_dropdown_close(obj);
     selectedRow = ROW_COUNT;
@@ -201,9 +126,9 @@ static lv_obj_t *page_input_create(lv_obj_t *parent, panel_arr_t *arr) {
     char buf[256];
 
     char rollerOptionsStr[256] = "";
-    build_options_string(rollerActions, ARRAY_SIZE(rollerActions), rollerOptionsStr);
+    build_options_string(rollerActions, rollerActionCount, rollerOptionsStr);
     char btnOptionsStr[256] = "";
-    build_options_string(btnActions, ARRAY_SIZE(btnActions), btnOptionsStr);
+    build_options_string(btnActions, btnActionCount, btnOptionsStr);
 
     lv_obj_t *page = lv_menu_page_create(parent, NULL);
     lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
@@ -232,32 +157,32 @@ static lv_obj_t *page_input_create(lv_obj_t *parent, panel_arr_t *arr) {
     snprintf(buf, sizeof(buf), "%s:", _lang("Roller"));
     create_label_item(content, buf, 1, ROLLER, 1);
     pageItems[ROLLER] = create_dropdown_item(content, rollerOptionsStr, 2, ROLLER, UI_INPUT_DROPDOWN_WIDTH, row_dsc[ROLLER], 2, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
-    lv_dropdown_set_selected(pageItems[ROLLER], rollerIndexFromId(g_setting.inputs.roller));
+    lv_dropdown_set_selected(pageItems[ROLLER], input_action_index(rollerActions, rollerActionCount, g_setting.inputs.roller));
 
     snprintf(buf, sizeof(buf), "%s:", _lang("Left short"));
     create_label_item(content, buf, 1, LEFT_SHORT, 1);
     pageItems[LEFT_SHORT] = create_dropdown_item(content, btnOptionsStr, 2, LEFT_SHORT, UI_INPUT_DROPDOWN_WIDTH, row_dsc[LEFT_SHORT], 2, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
-    lv_dropdown_set_selected(pageItems[LEFT_SHORT], btnIndexFromId(g_setting.inputs.left_click));
+    lv_dropdown_set_selected(pageItems[LEFT_SHORT], input_action_index(btnActions, btnActionCount, g_setting.inputs.left_click));
 
     snprintf(buf, sizeof(buf), "%s:", _lang("Left long"));
     create_label_item(content, buf, 1, LEFT_LONG, 1);
     pageItems[LEFT_LONG] = create_dropdown_item(content, btnOptionsStr, 2, LEFT_LONG, UI_INPUT_DROPDOWN_WIDTH, row_dsc[LEFT_LONG], 2, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
-    lv_dropdown_set_selected(pageItems[LEFT_LONG], btnIndexFromId(g_setting.inputs.left_press));
+    lv_dropdown_set_selected(pageItems[LEFT_LONG], input_action_index(btnActions, btnActionCount, g_setting.inputs.left_press));
 
     snprintf(buf, sizeof(buf), "%s:", _lang("Right short"));
     create_label_item(content, buf, 1, RIGHT_SHORT, 1);
     pageItems[RIGHT_SHORT] = create_dropdown_item(content, btnOptionsStr, 2, RIGHT_SHORT, UI_INPUT_DROPDOWN_WIDTH, row_dsc[RIGHT_SHORT], 2, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
-    lv_dropdown_set_selected(pageItems[RIGHT_SHORT], btnIndexFromId(g_setting.inputs.right_click));
+    lv_dropdown_set_selected(pageItems[RIGHT_SHORT], input_action_index(btnActions, btnActionCount, g_setting.inputs.right_click));
 
     snprintf(buf, sizeof(buf), "%s:", _lang("Right long"));
     create_label_item(content, buf, 1, RIGHT_LONG, 1);
     pageItems[RIGHT_LONG] = create_dropdown_item(content, btnOptionsStr, 2, RIGHT_LONG, UI_INPUT_DROPDOWN_WIDTH, row_dsc[RIGHT_LONG], 2, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
-    lv_dropdown_set_selected(pageItems[RIGHT_LONG], btnIndexFromId(g_setting.inputs.right_press));
+    lv_dropdown_set_selected(pageItems[RIGHT_LONG], input_action_index(btnActions, btnActionCount, g_setting.inputs.right_press));
 
     snprintf(buf, sizeof(buf), "%s:", _lang("Right double"));
     create_label_item(content, buf, 1, RIGHT_DOUBLE, 1);
     pageItems[RIGHT_DOUBLE] = create_dropdown_item(content, btnOptionsStr, 2, RIGHT_DOUBLE, UI_INPUT_DROPDOWN_WIDTH, row_dsc[RIGHT_DOUBLE], 2, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
-    lv_dropdown_set_selected(pageItems[RIGHT_DOUBLE], btnIndexFromId(g_setting.inputs.right_double_click));
+    lv_dropdown_set_selected(pageItems[RIGHT_DOUBLE], input_action_index(btnActions, btnActionCount, g_setting.inputs.right_double_click));
     snprintf(buf, sizeof(buf), "< %s", _lang("Back"));
     pageItems[BACK_BTN] = create_label_item(content, buf, 1, BACK_BTN, 1);
 
@@ -271,7 +196,7 @@ static lv_obj_t *page_input_create(lv_obj_t *parent, panel_arr_t *arr) {
     lv_obj_set_style_pad_top(label, UI_PAGE_TEXT_PAD, 0);
     lv_obj_set_grid_cell(label, LV_GRID_ALIGN_START, 1, 2, LV_GRID_ALIGN_START, pp_input.p_arr.max, 1);
 
-    update_inputs();
+    input_actions_apply();
 
     return page;
 }

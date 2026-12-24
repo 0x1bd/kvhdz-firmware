@@ -13,7 +13,7 @@
 #include "driver/tp2825.h"
 #include "lang/language.h"
 #include "ui/page_common.h"
-#include "ui/page_scannow.h"
+#include "core/scan.h"
 #include "util/filesystem.h"
 #include "util/system.h"
 
@@ -197,7 +197,7 @@ const setting_t g_setting_defaults = {
         .sec = 30,
         .format = 0,
     },
-    // Refer to `page_input.c`'s arrays `rollerFunctionPointers` and `btnFunctionPointers`
+    // Refer to `input_actions.c`'s arrays `rollerActions` and `btnActions`
     .inputs = {
         .roller = 0,
         .left_click = 0,

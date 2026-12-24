@@ -9,6 +9,7 @@
 #include "../conf/ui.h"
 
 #include "core/common.hh"
+#include "core/sdcard_tools.h"
 #include "lang/language.h"
 #include "record/record_definitions.h"
 #include "ui/page_common.h"
@@ -32,27 +33,6 @@ typedef enum {
     ITEM_LIST_TOTAL
 } ITEM_LIST;
 
-typedef enum {
-    FMC_SUCCESS = 0,
-    FMC_FAILURE,
-    FMC_ERR_SDCARD_NOT_INSERTED,
-    FMC_ERR_RESULTS_NOT_EXTRACTED,
-    FMC_ERR_RESULTS_NOT_ACCESSIBLE,
-    FMC_ERR_RESULTS_FILE_MISSING,
-    FMC_ERR_PROCESS_DID_NOT_START,
-} format_codes_t;
-
-typedef enum {
-    RPC_SUCCESS_NO_CHANGES = 0,
-    RPC_SUCCESS_CARD_FIXED,
-    RPC_ERR_SDCARD_NOT_INSERTED,
-    RPC_ERR_RESULTS_NOT_EXTRACTED,
-    RPC_ERR_RESULTS_NOT_ACCESSIBLE,
-    RPC_ERR_FAILED_TO_REMOUNT_CARD,
-    RPC_ERR_RESULTS_FILE_MISSING,
-    RPC_ERR_PROCESS_DID_NOT_START,
-} repair_codes_t;
-
 typedef struct {
     btn_group_t logging;
     lv_obj_t *format_sd;
@@ -66,7 +46,6 @@ typedef struct {
     lv_obj_t *status;
     lv_obj_t *note;
     bool disable_controls;
-    bool is_sd_repair_active;
     bool was_sd_repair_invoked;
     bool is_auto_sd_repair_active;
 } page_options_t;
@@ -159,162 +138,12 @@ static void page_storage_close_status_box() {
 }
 
 /**
- * The formatting routine.
- */
-static format_codes_t page_storage_format_sd() {
-    if (!sdcard_inserted()) {
-        return FMC_ERR_SDCARD_NOT_INSERTED;
-    }
-
-    const char *shell_command = "/mnt/app/script/formatsd.sh > /tmp/formatsd.log 2>&1 &";
-    const char *results_file = "/tmp/mkfs.result";
-    const char *log_file = "/tmp/mkfs.log";
-    format_codes_t status = FMC_SUCCESS;
-
-    // Temporarily disable logging if needed
-    const char *applogfile = NULL;
-    if (log_file_opened()) {
-        applogfile = g_setting.storage.selftest ? SELF_TEST_FILE
-                                                : APP_LOG_FILE;
-        log_file_close();
-    }
-
-    unlink(results_file);
-    system_exec(shell_command);
-
-    int timeout_interval = 0;
-    while (!fs_file_exists(log_file) && ++timeout_interval < 5) {
-        sleep(1);
-    }
-
-    if (timeout_interval > 5) {
-        status = FMC_ERR_PROCESS_DID_NOT_START;
-    } else {
-        timeout_interval = 0;
-        while (!fs_file_exists(results_file) && ++timeout_interval < 60) {
-            sleep(1);
-        }
-        if (timeout_interval > 60) {
-            status = FMC_ERR_RESULTS_FILE_MISSING;
-        } else {
-            FILE *results = fopen(results_file, "r");
-            if (!results) {
-                status = FMC_ERR_RESULTS_NOT_ACCESSIBLE;
-            } else {
-                int exit_code;
-                if (fscanf(results, "%d", &exit_code) != 1) {
-                    status = FMC_ERR_RESULTS_NOT_EXTRACTED;
-                } else {
-                    if (exit_code != 0) {
-                        status = FMC_FAILURE;
-
-                    } else {
-                        status = FMC_SUCCESS;
-                    }
-                }
-                fclose(results);
-            }
-        }
-    }
-
-    clear_videofile_cnt();
-    sdcard_update_free_size();
-
-    // Restore logging if needed
-    if (applogfile) {
-        log_file_open(applogfile);
-    }
-
-    return status;
-}
-
-/**
- * The repairing routine.
- */
-static repair_codes_t page_storage_repair_sd() {
-    if (!sdcard_mounted()) {
-        return RPC_ERR_SDCARD_NOT_INSERTED;
-    }
-
-    page_storage.is_sd_repair_active = true;
-
-    const char *shell_move_files = "mkdir /mnt/extsd/FSCK; mv /mnt/extsd/FSCK*.REC /mnt/extsd/FSCK/";
-    const char *shell_command = "/mnt/app/script/chkfixsd.sh > /tmp/chkfixsd.log 2>&1 &";
-    const char *results_file = "/tmp/fsck.result";
-    const char *log_file = "/tmp/fsck.log";
-    repair_codes_t status = RPC_SUCCESS_NO_CHANGES;
-
-    // Temporarily disable logging if needed
-    const char *app_log_file = NULL;
-    if (log_file_opened()) {
-        app_log_file = g_setting.storage.selftest ? SELF_TEST_FILE
-                                                  : APP_LOG_FILE;
-        log_file_close();
-    }
-
-    unlink(results_file);
-    system_exec(shell_command);
-
-    int timeout_interval = 0;
-    while (!fs_file_exists(log_file) && ++timeout_interval < 5) {
-        sleep(1);
-    }
-
-    if (timeout_interval > 5) {
-        status = RPC_ERR_PROCESS_DID_NOT_START;
-    } else {
-        timeout_interval = 0;
-        while (!fs_file_exists(results_file) && ++timeout_interval < 60) {
-            sleep(1);
-        }
-        if (timeout_interval > 60) {
-            status = RPC_ERR_RESULTS_FILE_MISSING;
-        } else {
-            timeout_interval = 0;
-            while (!sdcard_mounted() && ++timeout_interval < 10) {
-                sleep(1);
-            }
-            if (timeout_interval > 10) {
-                status = RPC_ERR_FAILED_TO_REMOUNT_CARD;
-            } else {
-                FILE *results = fopen(results_file, "r");
-                if (!results) {
-                    status = RPC_ERR_RESULTS_NOT_ACCESSIBLE;
-                } else {
-                    int exit_code;
-                    if (fscanf(results, "%d", &exit_code) != 1) {
-                        status = RPC_ERR_RESULTS_NOT_EXTRACTED;
-                    } else {
-                        if (exit_code == 1) {
-                            status = RPC_SUCCESS_CARD_FIXED;
-                        } else {
-                            status = RPC_SUCCESS_NO_CHANGES;
-                        }
-                        system_exec(shell_move_files);
-                    }
-                    fclose(results);
-                }
-            }
-        }
-    }
-
-    // Restore logging if needed
-    if (app_log_file) {
-        log_file_open(app_log_file);
-    }
-
-    page_storage.is_sd_repair_active = false;
-
-    return status;
-}
-
-/**
  * Callback invoked once `Format SD` is triggered and confirmed via the menu.
  */
 static void page_storage_format_sd_timer_cb(struct _lv_timer_t *timer) {
     char buf[128];
 
-    switch (page_storage_format_sd()) {
+    switch (sdcard_format()) {
     case FMC_SUCCESS:
         snprintf(buf, sizeof(buf), "%s.\n%s.", _lang("Format was successful"), _lang("Press click to exit"));
         break;
@@ -341,6 +170,7 @@ static void page_storage_format_sd_timer_cb(struct _lv_timer_t *timer) {
         break;
     }
 
+    clear_videofile_cnt();
     page_storage_open_status_box(_lang("SD Card Format Status"), buf);
     page_storage_cancel();
 }
@@ -350,7 +180,7 @@ static void page_storage_format_sd_timer_cb(struct _lv_timer_t *timer) {
  */
 static void page_storage_repair_sd_timer_cb(struct _lv_timer_t *timer) {
     char buf[128];
-    switch (page_storage_repair_sd()) {
+    switch (sdcard_repair()) {
     case RPC_SUCCESS_NO_CHANGES:
         snprintf(buf, sizeof(buf), "%s.\n%s.", _lang("Filesystem is OK"), _lang("Press click to exit."));
         break;
@@ -559,7 +389,7 @@ static void page_storage_on_right_button(bool is_short) {
 }
 
 static void page_storage_post_bootup_action(void (*complete_callback)()) {
-    page_storage_init_auto_sd_repair();
+    sdcard_auto_repair();
     sdcard_ready_cb = complete_callback;
 }
 
@@ -600,7 +430,7 @@ static void *page_storage_repair_thread(void *arg) {
         lv_label_set_text(page_storage.note, buf);
         pthread_mutex_unlock(&lvgl_mutex);
 
-        page_storage_repair_sd();
+        sdcard_repair();
 
         pthread_mutex_lock(&lvgl_mutex);
         page_storage_enable_controls();
@@ -616,21 +446,14 @@ static void *page_storage_repair_thread(void *arg) {
 /**
  * Returns true if a repair was ever activated.
  */
-bool page_storage_was_sd_repair_invoked() {
+bool sdcard_was_checked() {
     return page_storage.was_sd_repair_invoked;
-}
-
-/**
- * Returns true if repairing is active.
- */
-bool page_storage_is_sd_repair_active() {
-    return page_storage.is_sd_repair_active;
 }
 
 /**
  * Once initialized detach until completed.
  */
-void page_storage_init_auto_sd_repair() {
+void sdcard_auto_repair() {
     page_storage_update_controls();
 
     if (page_storage.disable_controls) {

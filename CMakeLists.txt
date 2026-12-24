@@ -93,6 +93,8 @@ if(HDZ_GOGGLE)
 	file(GLOB SRC_FILES_IMAGE  "src/image/goggle/*.c" "src/image/goggle/*.h")
 elseif(HDZ_BOXPRO)
 	file(GLOB SRC_FILES_IMAGE  "src/image/boxpro/*.c" "src/image/boxpro/*.h")
+	# the menu of the other goggles
+	list(FILTER SRC_FILES_UI EXCLUDE REGEX "/ui/(page_.*|ui_(image_setting|keyboard|main_menu|osd_element_pos|player|statusbar))\\.c$")
 elseif(HDZ_GOGGLE2)
 	file(GLOB SRC_FILES_IMAGE  "src/image/goggle2/*.c" "src/image/goggle2/*.h")
 endif()

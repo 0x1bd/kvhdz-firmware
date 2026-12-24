@@ -24,6 +24,8 @@ void lvgl_screen_orbit(bool enable);
 void ui_flush(const uint32_t *buf, int x, int y, int w, int h);
 void ui_flush_row(const uint32_t *row, int y);
 void ui_flush_end(int y1, int y2);
+void ui_fill(uint32_t color, int y1, int y2);
+void ui_keep_rows(int y1, int y2);
 
 #ifdef __cplusplus
 }

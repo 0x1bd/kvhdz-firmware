@@ -1,0 +1,29 @@
+#pragma once
+
+#include <math.h>
+#include <stdbool.h>
+
+typedef struct {
+    float p, v, target, stiffness, damping;
+} spring_t;
+
+static inline float spring_to(spring_t *s, float target, float stiffness, float damping) {
+    s->target = target, s->stiffness = stiffness, s->damping = damping;
+    return s->p;
+}
+
+static inline void spring_snap(spring_t *s, float value) {
+    s->p = s->target = value;
+    s->v = 0;
+}
+
+static inline bool spring_step(spring_t *s, float eps, float dt) {
+    for (int k = 0; k < 4; k++) {
+        s->v += ((s->target - s->p) * s->stiffness - s->v * s->damping) * dt / 4;
+        s->p += s->v * dt / 4;
+    }
+    if (fabsf(s->target - s->p) >= eps || fabsf(s->v) >= eps * 10)
+        return true;
+    spring_snap(s, s->target);
+    return false;
+}

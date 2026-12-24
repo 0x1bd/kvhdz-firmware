@@ -21,20 +21,31 @@
 #define TX (SW / TW)
 #define TY (SH / TH)
 
+#define TEXT_MAX 48
+
 LV_IMG_DECLARE(img_logo);
 
 static uint32_t buf[SW * SH];
+static uint32_t background = 0xFF000000;
+
+void draw_background(uint32_t color) {
+    background = 0xFF000000 | color;
+}
 
 typedef enum { NONE,
                BAR,
                SLAB,
-               TEXT } kind_t;
+               TEXT,
+               BOX,
+               IMAGE,
+               LOGO } kind_t;
 typedef struct {
     int kind, x, y, w, h;
     uint32_t color;
     int alpha, size, fx, base;
     int fy, fw, fh;
-    char text[40];
+    char text[TEXT_MAX];
+    const uint32_t *pixels;
 } item_t;
 #define MAX_ITEMS 180
 static item_t items[2][MAX_ITEMS];
@@ -122,6 +133,27 @@ static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
             for (int x = LV_MAX(x1, (int)hi + 1); x < x2; x++)
                 row[x] = c;
         }
+    } else if (it->kind == BOX) {
+        for (int y = y1; y < y2; y++)
+            for (int x = x1; x < x2; x++)
+                buf[y * SW + x] = c;
+    } else if (it->kind == IMAGE) {
+        for (int y = y1; y < y2; y++) {
+            const uint32_t *src = &it->pixels[(y - it->y) * it->w + x1 - it->x];
+            uint32_t *row = &buf[y * SW];
+            if (it->alpha >= 256)
+                memcpy(&row[x1], src, (x2 - x1) * 4);
+            else
+                for (int x = x1; x < x2; x++)
+                    row[x] = blend(0, *src++, it->alpha);
+        }
+    } else if (it->kind == LOGO) {
+        for (int y = y1; y < y2; y++)
+            for (int x = x1; x < x2; x++) {
+                const uint8_t *p = &img_logo.data[((y - it->y) * it->w + x - it->x) * 4];
+                if (p[0] > 19 || p[1] > 19 || p[2] > 19)
+                    buf[y * SW + x] = 0xFF000000 | p[2] << 16 | p[1] << 8 | p[0];
+            }
     } else {
         const menu_font_t *f = font_of(it->size);
         int pen = it->x * 16;
@@ -176,7 +208,7 @@ int draw_text_width(const char *t, int size) {
 }
 
 void draw_text(float x, float y, float size, uint32_t color, bool right, float alpha, const char *fmt, ...) {
-    char t[40];
+    char t[TEXT_MAX];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(t, sizeof(t), fmt, ap);
@@ -200,7 +232,26 @@ void draw_slab(float x, int y) {
     i->fx = (int)(x * 16);
 }
 
-void draw_commit(bool all) {
+void draw_box(int x, int y, int w, int h, uint32_t color) {
+    put(BOX, x, y, w, h, color);
+}
+
+void draw_image(const uint32_t *pixels, int serial, int x, int y, int w, int h, float light) {
+    item_t *i = put(IMAGE, x, y, w, h, 0);
+    i->pixels = pixels, i->base = serial, i->alpha = (int)(LV_CLAMP(0, light, 1) * 256);
+}
+
+void draw_logo(void) {
+    put(LOGO, 24, 16, img_logo.header.w, img_logo.header.h, 0);
+}
+
+int draw_text_fit(const char *text, int size, int width) {
+    while (size > 40 && draw_text_width(text, size) > width)
+        size -= 4;
+    return size;
+}
+
+void draw_commit(bool all, int top, int bottom) {
     item_t *n = items[cur_list], *o = items[!cur_list];
     draw_slot(MAX_ITEMS);
     memset(dirty, all, sizeof(dirty));
@@ -218,14 +269,15 @@ void draw_commit(bool all) {
             mark(o[i].x, o[i].y, o[i].w, o[i].h);
     }
     int first = SH, last = 0;
-    for (int j = 0; j < TY; j++)
+    const int rows = bottom / TH;
+    for (int j = top / TH; j < rows; j++)
         for (int i = 0; i < TX; i++) {
             if (!dirty[j][i])
                 continue;
             int i2 = i, j2 = j;
             while (i2 < TX && dirty[j][i2])
                 i2++;
-            for (j2 = j + 1; j2 < TY; j2++)
+            for (j2 = j + 1; j2 < rows; j2++)
                 if (memchr(&dirty[j2][i], 0, i2 - i))
                     break;
             for (int k = j; k < j2; k++)
@@ -233,15 +285,9 @@ void draw_commit(bool all) {
             int x1 = i * TW, x2 = i2 * TW, y1 = j * TH, y2 = j2 * TH;
             for (int y = y1; y < y2; y++)
                 for (uint32_t *p = &buf[y * SW + x1], *e = p + x2 - x1; p < e; p++)
-                    *p = 0xFF000000;
+                    *p = background;
             for (int k = 0; k < MAX_ITEMS; k++)
                 draw_item(&n[k], x1, y1, x2, y2);
-            for (int y = LV_MAX(y1, 16); y < LV_MIN(y2, 64); y++)
-                for (int x = LV_MAX(x1, 24); x < LV_MIN(x2, 24 + 176); x++) {
-                    const uint8_t *p = &img_logo.data[((y - 16) * 176 + x - 24) * 4];
-                    if (p[0] > 19 || p[1] > 19 || p[2] > 19)
-                        buf[y * SW + x] = 0xFF000000 | p[2] << 16 | p[1] << 8 | p[0];
-                }
             ui_flush(buf, x1, y1, x2 - x1, y2 - y1);
             first = LV_MIN(first, y1), last = LV_MAX(last, y2);
         }

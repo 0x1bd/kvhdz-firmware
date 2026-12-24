@@ -7,7 +7,7 @@
 #include "core/battery.h"
 #include "core/common.hh"
 #include "core/osd.h"
-#include "driver/beep.h"
+#include "core/sdcard_tools.h"
 #include "lang/language.h"
 #include "ui/page_common.h"
 #include "ui/page_playback.h"
@@ -174,29 +174,11 @@ void statubar_update(void) {
     lv_label_set_text(label[STS_BATT], buf);
 
     {
-#define BEEP_INTERVAL 20
-        static uint8_t beep_gap = 0;
-        static battery_level_t level_last = BATTERY_LEVEL_OK;
-
-        const battery_level_t level = g_battery.level;
-        const bool low = level == BATTERY_LEVEL_LOW;
-        const bool use_beep = g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_VISUAL;
+        const bool low = g_battery.level == BATTERY_LEVEL_LOW;
         const bool use_color = g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
 
         lv_img_set_src(img_battery, low ? &img_lowBattery : &img_bat);
         lv_obj_set_style_text_color(label[STS_BATT], lv_color_hex(use_color ? battery_get_color(TEXT_COLOR_DEFAULT) : TEXT_COLOR_DEFAULT), 0);
-
-        if (use_beep) {
-            if (low) {
-                if (beep_gap++ == BEEP_INTERVAL) {
-                    beep();
-                    beep_gap = 0;
-                }
-            } else if (level == BATTERY_LEVEL_SOON && level_last < BATTERY_LEVEL_SOON) {
-                beep(); // single heads up before the battery is low
-            }
-        }
-        level_last = level;
     }
 
     static int hdzero_channel_last = 0;
@@ -230,7 +212,7 @@ void statubar_update(void) {
     source_last = g_source_info.source;
     hdzero_band_last = g_setting.source.hdzero_band;
 
-    if (page_storage_is_sd_repair_active()) {
+    if (sdcard_is_repairing()) {
         lv_img_set_src(img_sdc, &img_sdcard);
         lv_label_set_text(label[STS_SDCARD], _lang("Integrity check"));
     } else if (-1 == g_bootup_sdcard_state) {

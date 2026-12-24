@@ -4,19 +4,11 @@
 extern "C" {
 #endif
 
+#include "core/scan.h"
 #include "ui/ui_main_menu.h"
 #include <lvgl/lvgl.h>
 
-#define HDZERO_CHANNEL_NUM (g_setting.source.hdzero_band == RACE_BAND ? 12 : 8)
-#define ANALOG_CHANNEL_NUM 48
-
-typedef enum {
-    RACE_BAND = 0,
-    LOW_BAND = 1,
-} band_t;
-
 int scan(void);
-void scan_channel(band_t band, uint8_t channel, uint8_t *gain_ret, bool *valid);
 int scan_reinit(void);
 void autoscan_exit(void);
 bool scan_click(void);

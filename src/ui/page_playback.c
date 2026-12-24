@@ -16,6 +16,7 @@
 #include "common.hh"
 #include "core/app_state.h"
 #include "core/osd.h"
+#include "core/video_files.h"
 #include "lang/language.h"
 #include "record/record_definitions.h"
 #include "ui/page_common.h"
@@ -24,8 +25,7 @@
 #include "util/filesystem.h"
 #include "util/math.h"
 #include "util/system.h"
-#define MEDIA_FILES_DIR REC_diskPATH REC_packPATH // "/mnt/extsd/movies" --> "/mnt/extsd" "/movies/"
-// #define MEDIA_FILES_DIR "/mnt/extsd/movies/"--Useful for testing playback page
+
 bool status_displayed = false;
 lv_obj_t *status;
 LV_IMG_DECLARE(img_star);
@@ -34,7 +34,6 @@ LV_IMG_DECLARE(img_arrow1);
 static lv_coord_t col_dsc[] = {UI_PLAYBACK_COLS};
 static lv_coord_t row_dsc[] = {UI_PLAYBACK_ROWS};
 
-static media_db_t media_db;
 static pb_ui_item_t pb_ui[ITEMS_LAYOUT_CNT];
 
 /**
@@ -179,160 +178,12 @@ static void show_pb_item(uint8_t pos, char *label, bool star) {
     lv_obj_clear_flag(pb_ui[pos]._img, LV_OBJ_FLAG_HIDDEN);
 }
 
-static bool none_found = false;
-
-bool videofiles_none_found() {
-    return none_found;
-}
-
-int get_videofile_cnt() {
-    return media_db.count;
-}
-
-void clear_videofile_cnt() {
-    media_db.count = 0;
-    media_db.cur_sel = 0;
-}
-
-static media_file_node_t *get_list(int seq) {
-    int seq_reserve = media_db.count - 1 - seq;
-    return &media_db.list[seq_reserve];
-}
-
 static bool get_seleteced(int seq, char *fname) {
-    media_file_node_t *pnode = get_list(seq);
+    media_file_node_t *pnode = video_file_get(seq);
     if (!pnode)
         return false;
     sprintf(fname, "%s%s", MEDIA_FILES_DIR, pnode->filename);
     return true;
-}
-
-int hot_alphasort(const struct dirent **a, const struct dirent **b) {
-    const bool a_hot = strncmp((*a)->d_name, REC_hotPREFIX, 4) == 0;
-    const bool b_hot = strncmp((*b)->d_name, REC_hotPREFIX, 4) == 0;
-    if (a_hot && !b_hot) {
-        return -1;
-    }
-    if (!a_hot && b_hot) {
-        return 1;
-    }
-    return strcoll((*a)->d_name, (*b)->d_name);
-}
-
-static bool dvr_has_stars(const char *filename) {
-    char star_file[256] = "";
-    int count = snprintf(star_file, sizeof(star_file), "%s" REC_starSUFFIX, filename);
-
-    return fs_file_exists(star_file);
-}
-
-static int walk_sdcard() {
-    char fname[512];
-
-    media_db.count = 0;
-    media_db.cur_sel = 0;
-
-    struct dirent **namelist;
-    int count = scandir(MEDIA_FILES_DIR, &namelist, NULL, hot_alphasort);
-    none_found = true;
-    if (count == -1) {
-        return 0;
-    }
-
-    for (size_t i = 0; i < count; i++) {
-        struct dirent *in_file = namelist[i];
-        if (in_file->d_name[0] == '.') {
-            continue;
-        }
-
-        const char *dot = strrchr(in_file->d_name, '.');
-        if (dot == NULL) {
-            // '.' not found
-            continue;
-        }
-
-        if (strcasecmp(dot, "." REC_packTS) != 0 && strcasecmp(dot, "." REC_packMP4) != 0) {
-            continue;
-        }
-
-        snprintf(fname, sizeof(fname), "%s%s", MEDIA_FILES_DIR, in_file->d_name);
-
-        long size = fs_filesize(fname);
-        size >>= 20; // in MB
-        if (size < 5) {
-            // skip small files
-            continue;
-        }
-
-        if (media_db.count >= MAX_VIDEO_FILES) {
-            LOGI("max video file cnt reached %d,skipped", MAX_VIDEO_FILES);
-            continue;
-        }
-
-        media_file_node_t *pnode = &media_db.list[media_db.count];
-        ZeroMemory(pnode->filename, sizeof(pnode->filename));
-        ZeroMemory(pnode->label, sizeof(pnode->label));
-        ZeroMemory(pnode->ext, sizeof(pnode->ext));
-        strcpy(pnode->filename, in_file->d_name);
-        strncpy(pnode->label, in_file->d_name, dot - in_file->d_name);
-        strcpy(pnode->ext, dot + 1);
-        pnode->star = dvr_has_stars(fname);
-
-        pnode->size = size;
-
-        LOGI("%d: %s-%dMB", media_db.count, pnode->filename, size);
-
-        media_db.count++;
-        none_found = false;
-    }
-
-    for (size_t i = 0; i < count; i++) {
-        free(namelist[i]);
-    }
-    free(namelist);
-
-    // copy all thumbnail files to /tmp
-    snprintf(fname, sizeof(fname), "cp %s*." REC_packJPG " %s", MEDIA_FILES_DIR, TMP_DIR);
-    system_exec(fname);
-
-    return media_db.count;
-}
-
-static int find_next_available_hot_index() {
-    DIR *fd = opendir(MEDIA_FILES_DIR);
-    if (!fd) {
-        return 1;
-    }
-
-    int result = 0;
-    struct dirent *in_file;
-    while ((in_file = readdir(fd))) {
-        if (in_file->d_name[0] == '.' || strncmp(in_file->d_name, REC_hotPREFIX, 4) != 0) {
-            continue;
-        }
-
-        const char *dot = strrchr(in_file->d_name, '.');
-        if (dot == NULL) {
-            // '.' not found
-            continue;
-        }
-
-        if (strcasecmp(dot, "." REC_packTS) != 0 && strcasecmp(dot, "." REC_packMP4) != 0) {
-            continue;
-        }
-
-        int index = 0;
-        if (sscanf(in_file->d_name, REC_packHotPREFIX "%d", &index) != 1) {
-            continue;
-        }
-
-        if (index > result) {
-            result = index;
-        }
-    }
-    closedir(fd);
-
-    return result + 1;
 }
 
 static void update_page() {
@@ -343,7 +194,7 @@ static void update_page() {
     for (uint8_t i = 0; i < ITEMS_LAYOUT_CNT; i++) {
         uint32_t seq = i + page_num * ITEMS_LAYOUT_CNT;
         if (seq < media_db.count) {
-            media_file_node_t *pnode = get_list(seq);
+            media_file_node_t *pnode = video_file_get(seq);
             if (!pnode) {
                 perror("update_page failed.");
                 return;
@@ -380,51 +231,25 @@ static void update_item(uint8_t cur_pos, uint8_t lst_pos) {
     lv_obj_add_style(pb_ui[lst_pos]._img, &style_pb_dark, LV_PART_MAIN);
 }
 
-static void mark_video_file(int const seq) {
-    media_file_node_t const *const pnode = get_list(seq);
-    if (!pnode) {
-        return;
-    }
-    if (strncmp(pnode->filename, REC_hotPREFIX, 4) == 0) {
-        // file already marked hot
-        return;
-    }
-
-    const int index = find_next_available_hot_index();
-
+static void copy_thumbnails() {
     char cmd[256];
-    char newLabel[68];
-    snprintf(newLabel, sizeof(newLabel), "%s%s", REC_hotPREFIX, pnode->label);
+    snprintf(cmd, sizeof(cmd), "cp %s*." REC_packJPG " %s", MEDIA_FILES_DIR, TMP_DIR);
+    system_exec(cmd);
+}
 
-    snprintf(cmd, sizeof(cmd), "mv %s%s %s%s.%s", MEDIA_FILES_DIR, pnode->filename, MEDIA_FILES_DIR, newLabel, pnode->ext);
-    system_exec(cmd);
-    snprintf(cmd, sizeof(cmd), "mv %s%s." REC_packJPG " %s%s." REC_packJPG, MEDIA_FILES_DIR, pnode->label, MEDIA_FILES_DIR, newLabel);
-    system_exec(cmd);
-    snprintf(cmd, sizeof(cmd), "mv %s%s" REC_starSUFFIX " %s%s.%s" REC_starSUFFIX, MEDIA_FILES_DIR, pnode->filename, MEDIA_FILES_DIR, newLabel, pnode->ext);
-    system_exec(cmd);
-
-    walk_sdcard();
-    media_db.cur_sel = constrain(seq, 0, (media_db.count - 1));
-    update_page();
+static void mark_video_file(int seq) {
+    if (video_file_mark(seq)) {
+        copy_thumbnails();
+        media_db.cur_sel = constrain(seq, 0, (media_db.count - 1));
+        update_page();
+    }
 }
 
 static void delete_video_file(int seq) {
-    media_file_node_t const *const pnode = get_list(seq);
-    if (!pnode) {
-        LOGE("delete_video_file failed. (PNODE ERROR)");
-        return;
-    }
-
-    char cmd[128];
-    snprintf(cmd, sizeof(cmd), "rm %s%s.*", MEDIA_FILES_DIR, pnode->label);
-
-    if (system_exec(cmd) != -1) {
-        walk_sdcard();
+    if (video_file_delete(seq)) {
+        copy_thumbnails();
         media_db.cur_sel = constrain(seq, 0, (media_db.count - 1));
         update_page();
-        LOGD("delete_video_file successful.");
-    } else {
-        LOGE("delete_video_file failed.");
     }
 }
 
@@ -436,6 +261,7 @@ static void page_playback_exit() {
 
 static void page_playback_enter() {
     const int ret = walk_sdcard();
+    copy_thumbnails();
     update_page();
 
     if (ret == 0) {

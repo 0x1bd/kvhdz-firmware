@@ -24,8 +24,10 @@
 #include "core/common.hh"
 #include "core/dvr.h"
 #include "core/elrs.h"
+#include "core/fan_control.h"
 #include "core/input_device.h"
 #include "core/msp_displayport.h"
+#include "core/scan.h"
 #include "core/settings.h"
 #include "driver/dm5680.h"
 #include "driver/fans.h"
@@ -36,9 +38,9 @@
 #include "driver/rtc.h"
 #include "driver/rtc6715.h"
 #include "ui/page_common.h"
-#include "ui/page_fans.h"
-#include "ui/page_scannow.h"
-#include "ui/ui_image_setting.h"
+#include "ui/menu_draw.h"
+#include "ui/menu_lv_font.h"
+#include "ui/ui_style.h"
 #include "ui/ui_porting.h"
 
 extern const lv_font_t conthrax_26;
@@ -158,6 +160,27 @@ static lv_obj_t *analog_rssi_bar;
 // Messages
 #define OSD_MESSAGE_DURATION_MS 2000
 
+// Look of the messages and of the channel selection
+#ifdef HDZBOXPRO
+#define BOX_FONT(fhd) &menu_lv_font
+#define BOX_COLOR     0x010101
+#define BOX_LINE      0
+#define BOX_RADIUS    0
+#define BOX_ACTIVE    DRAW_RED
+#define BOX_OTHER     DRAW_DARK
+#define CELL_W(fhd)   58
+#define CELL_H(fhd)   54
+#else
+#define BOX_FONT(fhd) ((fhd) ? &lv_font_montserrat_26 : UI_PAGE_TEXT_FONT)
+#define BOX_COLOR     0x262626
+#define BOX_LINE      2
+#define BOX_RADIUS    6
+#define BOX_ACTIVE    0xC01818
+#define BOX_OTHER     0x505050
+#define CELL_W(fhd)   ((fhd) ? 60 : 42)
+#define CELL_H(fhd)   ((fhd) ? 54 : 38)
+#endif
+
 static pthread_mutex_t message_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char message_text[64];
 static bool message_is_warning = false;
@@ -181,12 +204,12 @@ static void osd_message_create(uint8_t fhd) {
     lv_obj_t *obj = lv_label_create(scr_osd[fhd]);
 
     lv_label_set_text(obj, "");
-    lv_obj_set_style_text_font(obj, fhd ? &lv_font_montserrat_26 : UI_PAGE_TEXT_FONT, 0);
+    lv_obj_set_style_text_font(obj, BOX_FONT(fhd), 0);
     lv_obj_set_style_text_color(obj, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_style_bg_color(obj, lv_color_hex(0x262626), 0);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(BOX_COLOR), 0);
     lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(obj, 2, 0);
-    lv_obj_set_style_radius(obj, 6, 0);
+    lv_obj_set_style_border_width(obj, BOX_LINE, 0);
+    lv_obj_set_style_radius(obj, BOX_RADIUS, 0);
     lv_obj_set_style_pad_hor(obj, 18, 0);
     lv_obj_set_style_pad_ver(obj, 8, 0);
     lv_obj_align(obj, LV_ALIGN_TOP_MID, 0, fhd ? 150 : 100);
@@ -205,6 +228,9 @@ static void osd_message_update() {
         shown_at = lv_tick_get();
         for (int i = 0; i < 2; i++) {
             lv_label_set_text(g_osd_hdzero.message[i], message_text);
+#ifdef HDZBOXPRO
+            lv_obj_set_style_bg_color(g_osd_hdzero.message[i], lv_color_hex(message_is_warning ? DRAW_RED : BOX_COLOR), 0);
+#endif
             lv_obj_set_style_border_color(g_osd_hdzero.message[i], message_is_warning ? lv_palette_main(LV_PALETTE_RED) : lv_color_hex(0x606060), 0);
         }
     }
@@ -498,16 +524,16 @@ static lv_obj_t *osd_tuner_create_cell(lv_obj_t *parent, char c, int x, int y, i
     lv_label_set_text(obj, buf);
     lv_obj_set_size(obj, w, h);
     lv_obj_set_pos(obj, x, y);
-    lv_obj_set_style_text_font(obj, &lv_font_montserrat_26, 0);
+    lv_obj_set_style_text_font(obj, BOX_FONT(1), 0);
     lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_pad_top(obj, (h - lv_font_get_line_height(&lv_font_montserrat_26)) / 2, 0);
-    lv_obj_set_style_radius(obj, 6, 0);
+    lv_obj_set_style_pad_top(obj, (h - lv_font_get_line_height(BOX_FONT(1))) / 2, 0);
+    lv_obj_set_style_radius(obj, BOX_RADIUS, 0);
     return obj;
 }
 
 static void osd_tuner_create(uint8_t fhd) {
     static const char bands[TUNE_ANALOG_BAND_NUM + 1] = "ABEFRL"; // order of the tuner table
-    const int w = fhd ? 60 : 42, h = fhd ? 54 : 38, pad = 12;
+    const int w = CELL_W(fhd), h = CELL_H(fhd), pad = 12;
     const int width = TUNE_ANALOG_BAND_CH * w;
     osd_tuner_t *t = &osd_tuner[fhd];
 
@@ -515,18 +541,18 @@ static void osd_tuner_create(uint8_t fhd) {
     lv_obj_clear_flag(t->box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(t->box, width + 2 * pad + 4, 3 * h + 6 + 2 * pad + 4);
     lv_obj_set_style_pad_all(t->box, pad, 0);
-    lv_obj_set_style_bg_color(t->box, lv_color_hex(0x262626), 0);
+    lv_obj_set_style_bg_color(t->box, lv_color_hex(BOX_COLOR), 0);
     lv_obj_set_style_bg_opa(t->box, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(t->box, 2, 0);
+    lv_obj_set_style_border_width(t->box, BOX_LINE, 0);
     lv_obj_set_style_border_color(t->box, lv_color_hex(0x606060), 0);
-    lv_obj_set_style_radius(t->box, 6, 0);
+    lv_obj_set_style_radius(t->box, BOX_RADIUS, 0);
     lv_obj_align(t->box, LV_ALIGN_TOP_MID, 0, fhd ? 90 : 60);
     lv_obj_add_flag(t->box, LV_OBJ_FLAG_HIDDEN);
 
     t->title = lv_label_create(t->box);
     lv_obj_set_width(t->title, width);
     lv_obj_set_pos(t->title, 0, 0);
-    lv_obj_set_style_text_font(t->title, &lv_font_montserrat_26, 0);
+    lv_obj_set_style_text_font(t->title, BOX_FONT(1), 0);
     lv_obj_set_style_text_align(t->title, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(t->title, lv_color_hex(0xFFFFFF), 0);
 
@@ -539,7 +565,7 @@ static void osd_tuner_create(uint8_t fhd) {
 static void osd_tuner_set_row(lv_obj_t **cells, int count, int selected, bool is_active) {
     for (int i = 0; i < count; i++) {
         lv_obj_set_style_text_color(cells[i], lv_color_hex((is_active || i == selected) ? 0xFFFFFF : 0x808080), 0);
-        lv_obj_set_style_bg_color(cells[i], is_active ? lv_color_hex(0xC01818) : lv_color_hex(0x505050), 0);
+        lv_obj_set_style_bg_color(cells[i], lv_color_hex(is_active ? BOX_ACTIVE : BOX_OTHER), 0);
         lv_obj_set_style_bg_opa(cells[i], i == selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     }
 }
@@ -1051,7 +1077,7 @@ static void embedded_osd_init(uint8_t fhd) {
 
     osd_object_create_label(fhd, &g_osd_hdzero.channel[fhd], "CH:-- ", &g_setting.osd.element[OSD_GOGGLE_CHANNEL].position, so);
     lv_obj_set_style_bg_color(g_osd_hdzero.channel[fhd], lv_color_hex(0x010101), LV_PART_MAIN);
-    lv_obj_set_style_radius(g_osd_hdzero.channel[fhd], 50, 0);
+    lv_obj_set_style_radius(g_osd_hdzero.channel[fhd], BOX_RADIUS ? 50 : 0, 0);
     channel_osd_mode = 0;
 
     osd_resource_path(buf, "%s", is_fhd, noSdcard_bmp);

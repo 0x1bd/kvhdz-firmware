@@ -10,12 +10,12 @@
 
 #include "core/common.hh"
 #include "core/osd.h"
+#include "core/scan.h"
 #include "core/settings.h"
 #include "driver/dm6302.h"
 #include "driver/hardware.h"
 #include "driver/rtc6715.h"
 #include "ui/page_common.h"
-#include "ui/page_scannow.h"
 
 #define SETTLE_US 25000
 

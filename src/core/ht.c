@@ -294,7 +294,7 @@ static void calc_acc(float *accAngle) // in G
     rotate(accAngle, imu_orientation);
 }
 
-void ht_calibrate() {
+bool ht_try_calibrate() {
     LOGI("HT calibration...");
     ht_data.acc_offset[0] = ht_data.acc_offset[1] = ht_data.acc_offset[2] = 0;
     ht_data.gyr_offset[0] = ht_data.gyr_offset[1] = ht_data.gyr_offset[2] = 0;
@@ -304,7 +304,12 @@ void ht_calibrate() {
     osd_message(false, "%s", _lang("Hold still, calibrating"));
     osd_message_flush();
     // Check if finished calibrating
-    while (calibrating) {
+    for (int i = 0; calibrating; i++) {
+        if (i >= 150) {
+            LOGE("HT sensor does not answer");
+            calibrating = false;
+            return false;
+        }
         usleep(100000);
     }
     ht_data.acc_offset[0] >>= CALIBRATION_BCNT;
@@ -323,6 +328,11 @@ void ht_calibrate() {
 
     osd_message(false, "%s", _lang("Head tracker calibrated"));
     LOGI("done!");
+    return true;
+}
+
+void ht_calibrate() {
+    ht_try_calibrate();
 }
 
 static void calculate_orientation() {

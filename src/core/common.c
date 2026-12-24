@@ -28,3 +28,11 @@ void setHwRevision(hw_revision_t revision) {
 hw_revision_t getHwRevision() {
     return g_hw_revsion;
 }
+
+bool g_sdcard_enable = false;
+bool g_sdcard_ready = false;
+bool g_sdcard_det_req = false;
+bool g_autoscan_exit = true;
+bool g_scanning = false;
+bool g_latency_locked = false;
+source_info_t g_source_info;

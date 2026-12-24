@@ -15,9 +15,11 @@
 #include "core/common.hh"
 #include "core/defines.h"
 #include "core/dvr.h"
+#include "core/fan_control.h"
 #include "core/input_device.h"
 #include "core/msp_displayport.h"
 #include "core/osd.h"
+#include "core/sdcard_tools.h"
 #include "core/settings.h"
 #include "driver/dm5680.h"
 #include "driver/hardware.h"
@@ -25,9 +27,10 @@
 #include "driver/nct75.h"
 #include "driver/rtc6715.h"
 #include "driver/screen.h"
-#include "ui/page_fans.h"
-#include "ui/page_storage.h"
+#include "ui/page_common.h"
+#ifndef HDZBOXPRO
 #include "ui/page_version.h"
+#endif
 #include "ui/ui_porting.h"
 #include "util/sdcard.h"
 #include "util/system.h"
@@ -41,8 +44,8 @@ static void detect_sdcard(void) {
     static bool sdcard_enable_last = false;
 
     bool ok_to_execute =
-        page_storage_was_sd_repair_invoked() &&
-        !page_storage_is_sd_repair_active();
+        sdcard_was_checked() &&
+        !sdcard_is_repairing();
 
     // Only run this logic when page storage repair thread
     // has been invoked at least once and that the sdcard
@@ -95,7 +98,7 @@ static void detect_sdcard(void) {
                 sdcard_init_scan = false;
                 sdcard_enable_last = true;
                 g_bootup_sdcard_state = -1;
-                sdcard_ready_cb = page_storage_init_auto_sd_repair;
+                sdcard_ready_cb = sdcard_auto_repair;
             }
         }
         // SDCard NOT found during bootup
@@ -106,7 +109,7 @@ static void detect_sdcard(void) {
             }
 
             g_bootup_sdcard_state = -1;
-            sdcard_ready_cb = page_storage_init_auto_sd_repair;
+            sdcard_ready_cb = sdcard_auto_repair;
         }
     }
 }
@@ -256,18 +259,22 @@ static void *thread_external_analog_module_power(void *ptr) {
 static threads_obj_t threads_obj;
 
 static void threads_instance(threads_obj_t *obj) {
-    obj->instance[0] = thread_peripheral;
-    obj->instance[1] = thread_version;
-    obj->instance[2] = thread_osd;
-    obj->instance[3] = thread_rtc6715_rssi;
-    obj->instance[4] = thread_external_analog_module_power;
+    int count = 0;
+    obj->instance[count++] = thread_peripheral;
+    obj->instance[count++] = thread_osd;
+    obj->instance[count++] = thread_rtc6715_rssi;
+    obj->instance[count++] = thread_external_analog_module_power;
+#ifndef HDZBOXPRO
+    obj->instance[count++] = thread_version;
+#endif
+    obj->count = count;
 }
 
 int create_threads() {
     int ret = 0;
     threads_obj_t *obj = &threads_obj;
     threads_instance(obj);
-    for (int i = 0; i < THREAD_COUNT; i++) {
+    for (int i = 0; i < obj->count; i++) {
         ret = pthread_create(&obj->pid[i],
                              NULL,
                              obj->instance[i],

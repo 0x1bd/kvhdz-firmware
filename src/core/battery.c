@@ -1,6 +1,7 @@
 #include "battery.h"
 
 #include "core/settings.h"
+#include "driver/beep.h"
 #include "driver/mcp3021.h"
 #include "ui/page_common.h"
 #include <stdio.h>
@@ -114,4 +115,22 @@ void battery_get_voltage_str(char *buf) {
         break;
     }
     }
+}
+
+void battery_beep() {
+    static uint32_t last_beep = 0;
+    static battery_level_t last_level = BATTERY_LEVEL_OK;
+    const battery_level_t level = g_battery.level;
+
+    if (g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_VISUAL) {
+        if (level == BATTERY_LEVEL_LOW) {
+            if (lv_tick_elaps(last_beep) >= 500) {
+                last_beep = lv_tick_get();
+                beep();
+            }
+        } else if (level == BATTERY_LEVEL_SOON && last_level < BATTERY_LEVEL_SOON) {
+            beep(); // single heads up before the battery is low
+        }
+    }
+    last_level = level;
 }

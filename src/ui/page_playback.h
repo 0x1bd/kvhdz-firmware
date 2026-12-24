@@ -6,6 +6,7 @@ extern "C" {
 
 #include <lvgl/lvgl.h>
 
+#include "core/video_files.h"
 #include "ui/ui_main_menu.h"
 
 #define ITEMS_LAYOUT_ROWS 3
@@ -21,22 +22,6 @@ extern "C" {
 #define ITEM_STATE_HIGHLIGHT 1
 #define ITEM_STATE_NORMAL    2
 
-#define MAX_VIDEO_FILES 999
-
-typedef struct {
-    char filename[64];
-    char label[64];
-    char ext[16];
-    int size;
-    bool star;
-} media_file_node_t;
-
-typedef struct {
-    media_file_node_t list[MAX_VIDEO_FILES];
-    int count;
-    int cur_sel;
-} media_db_t;
-
 typedef struct {
     lv_obj_t *_img;
     lv_obj_t *_label;
@@ -50,10 +35,6 @@ typedef struct {
 extern page_pack_t pp_playback;
 
 void pb_key(uint8_t key);
-
-int get_videofile_cnt();
-bool videofiles_none_found();
-void clear_videofile_cnt();
 
 #ifdef __cplusplus
 }

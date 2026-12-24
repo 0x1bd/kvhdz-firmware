@@ -8,18 +8,17 @@ extern "C" {
 #include <stddef.h>
 #include <stdint.h>
 
-#include "ui/ui_main_menu.h"
-
-#define MENU_MAX_OPTIONS 6
+#include "core/app_state.h"
 
 typedef enum {
     MENU_CHOICE,
     MENU_NUMBER,
     MENU_ACTION,
-    MENU_PAGE,
+    MENU_LIST, // opens more entries
+    MENU_LIVE, // the same over the live video
 } menu_type_t;
 
-typedef struct {
+typedef struct menu_item {
     const char *name;
     menu_type_t type;
 
@@ -28,12 +27,20 @@ typedef struct {
     bool is_bool;
     const char *section;
     const char *key;
+    int (*get)(void); // instead of value
+    void (*set)(int);
 
-    const char *options[MENU_MAX_OPTIONS];
+    const char *const *options;
+    const char *const *(*choices)(void); // instead of options
     int min, max, step;
 
     void (*run)(void);
-    page_pack_t *page;
+    bool confirm;
+
+    const struct menu_item *items;
+    int count;
+    app_state_t state;
+    bool (*at_top)(void);
 
     bool (*shown)(void);
     void (*changed)(void);
@@ -51,6 +58,7 @@ extern const menu_topic_t menu_topics[];
 extern const int menu_topic_count;
 
 bool menu_item_shown(const menu_item_t *item);
+const char *const *menu_item_options(const menu_item_t *item);
 int menu_item_get(const menu_item_t *item);
 void menu_item_set(const menu_item_t *item, int value); // not saved yet
 void menu_item_save(const menu_item_t *item);

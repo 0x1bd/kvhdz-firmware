@@ -40,6 +40,13 @@ static orbit_state_t disp_orbit_state = ORBIT_NONE;
 static int disp_orbit_x, disp_orbit_y;
 static lv_disp_t *disp;
 
+#ifdef HDZBOXPRO
+static int keep_y1, keep_y2; // rows that LVGL must not draw
+#ifdef EMULATOR_BUILD
+static uint32_t ui_screen[DISP_HOR_RES_HD * DISP_VER_RES_HD];
+#endif
+#endif
+
 static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color_p) {
     static int orbit_flush = 0;
 
@@ -57,7 +64,10 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
     for (lv_coord_t y = area->y1 + disp_orbit_y; y <= area->y2; y++) {
         fbdev.fb_mem_offset = (y * (disp_drv.hor_res - DISP_OVERSCAN) + disp_orbit_x) * 4;
         fbdev.fb_fix.smem_len = 4 * (area->x2 - area->x1 + 1 - DISP_OVERSCAN);
-        memcpy(fbdev.fb_mem + fbdev.fb_mem_offset, ((char *)color_p), fbdev.fb_fix.smem_len);
+#ifdef HDZBOXPRO
+        if (y < keep_y1 || y >= keep_y2)
+#endif
+            memcpy(fbdev.fb_mem + fbdev.fb_mem_offset, ((char *)color_p), fbdev.fb_fix.smem_len);
         color_p += (area->x2 - area->x1 + 1);
     }
 
@@ -84,6 +94,13 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
     src.y = disp_orbit_y;
     src.h = dst.h;
     SDL_RenderCopy(renderer, texture, &src, &dst);
+#ifdef HDZBOXPRO
+    if (keep_y2 > keep_y1) {
+        const SDL_Rect r = {0, keep_y1, DISP_HOR_RES_HD, keep_y2 - keep_y1};
+        SDL_UpdateTexture(texture, &r, &ui_screen[keep_y1 * DISP_HOR_RES_HD], DISP_HOR_RES_HD * 4);
+        SDL_RenderCopy(renderer, texture, &r, &r);
+    }
+#endif
     SDL_RenderPresent(renderer);
     SDL_UnlockMutex(global_sdl_mutex);
 #endif
@@ -124,6 +141,20 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
 }
 
 #ifdef HDZBOXPRO
+void ui_fill(uint32_t color, int y1, int y2) {
+    uint32_t row[DISP_HOR_RES_HD];
+    for (int x = 0; x < DISP_HOR_RES_HD; x++)
+        row[x] = color;
+    for (int y = y1; y < y2; y++)
+        ui_flush_row(row, y);
+    ui_flush_end(y1, y2);
+}
+
+void ui_keep_rows(int y1, int y2) {
+    keep_y1 = y1, keep_y2 = y2;
+    lv_obj_invalidate(lv_scr_act());
+}
+
 #ifndef EMULATOR_BUILD
 void ui_flush(const uint32_t *buf, int x, int y, int w, int h) {
     for (int j = y; j < y + h; j++)
@@ -139,8 +170,6 @@ void ui_flush_end(int y1, int y2) {
     ioctl(fbdev.fb, FBIO_CACHE_SYNC, area);
 }
 #else
-static uint32_t ui_screen[DISP_HOR_RES_HD * DISP_VER_RES_HD];
-
 void ui_flush(const uint32_t *buf, int x, int y, int w, int h) {
     for (int j = y; j < y + h; j++)
         memcpy(&ui_screen[j * DISP_HOR_RES_HD + x], &buf[j * DISP_HOR_RES_HD + x], w * 4);
@@ -151,6 +180,10 @@ void ui_flush_row(const uint32_t *row, int y) {
 }
 
 void ui_flush_end(int y1, int y2) {
+    if (keep_y2 > keep_y1) { // shown together with the next LVGL picture
+        lv_obj_invalidate(lv_scr_act());
+        return;
+    }
     const SDL_Rect r = {0, 0, DISP_HOR_RES_HD, DISP_VER_RES_HD};
     SDL_LockMutex(global_sdl_mutex);
     SDL_UpdateTexture(texture, &r, ui_screen, DISP_HOR_RES_HD * 4);

@@ -20,11 +20,13 @@ SDL_mutex *global_sdl_mutex;
 
 #include "bmi270/accel_gyro.h"
 #include "core/app_state.h"
+#include "core/battery.h"
 #include "core/common.hh"
 #include "core/elrs.h"
 #include "core/ht.h"
 #include "core/input_device.h"
 #include "core/osd.h"
+#include "core/sdcard_tools.h"
 #include "core/self_test.h"
 #include "core/settings.h"
 #include "core/sleep_mode.h"
@@ -44,15 +46,18 @@ SDL_mutex *global_sdl_mutex;
 #include "driver/screen.h"
 #include "driver/tp2825.h"
 #include "ui/menu_view.h"
-#include "ui/page_power.h"
-#include "ui/page_scannow.h"
+#include "ui/page_common.h"
+#include "ui/ui_porting.h"
+#include "ui/ui_style.h"
+#ifdef HDZBOXPRO
+#include "ui/menu_screen.h"
+#else
 #include "ui/page_source.h"
-#include "ui/page_storage.h"
 #include "ui/ui_image_setting.h"
 #include "ui/ui_main_menu.h"
 #include "ui/ui_osd_element_pos.h"
-#include "ui/ui_porting.h"
 #include "ui/ui_statusbar.h"
+#endif
 #include "util/sdcard.h"
 
 int gif_cnt = 0;
@@ -194,20 +199,24 @@ int main(int argc, char *argv[]) {
 
     // 4. Initilize UI
     lvgl_init();
+#ifdef HDZBOXPRO
+    menu_init();
+    menu_frame();
+#else
     main_menu_init();
     statusbar_init();
-    if (menu_is_open())
-        menu_frame();
-    else
-        lv_timer_handler();
+    lv_timer_handler();
+#endif
 
     // 5. Prepare Display
     screen.start_up();
     Display_UI_init();
     screen.pattern(0, 0, 0);
     osd_init();
+#ifndef HDZBOXPRO
     ims_init();
     ui_osd_element_pos_init();
+#endif
 
     // 6. Enable functionality
     if (g_setting.ht.enable) {
@@ -220,6 +229,9 @@ int main(int argc, char *argv[]) {
     g_bootup_sdcard_state = sdcard_mounted() ? 1 : 0;
     start_running();
     create_threads();
+#ifdef HDZBOXPRO
+    sdcard_auto_repair();
+#endif
 
     // 8. Synthetic counter for gif refresh
     gif_cnt = 0;
@@ -231,21 +243,36 @@ int main(int argc, char *argv[]) {
     g_init_done = 1;
     for (;;) {
         pthread_mutex_lock(&lvgl_mutex);
-        main_menu_update();
-        sleep_reminder();
-        statubar_update();
-        osd_hdzero_update();
-        ims_update();
-        ui_osd_element_pos_update();
-        ht_detect_motion();
+#ifdef HDZBOXPRO
+        // a firmware update must not be disturbed
+        if (!menu_is_working()) {
+            sleep_reminder();
+            battery_beep();
+            osd_hdzero_update();
+            ht_detect_motion();
+        }
         if (menu_is_open()) {
             menu_frame();
         } else {
             menu_release();
+            if (menu_is_live())
+                menu_frame();
             lv_timer_handler();
         }
-        source_status_timer();
         const int wait = menu_owns_screen() ? menu_frame_wait_us() : 5000;
+#else
+        main_menu_update();
+        sleep_reminder();
+        statubar_update();
+        battery_beep();
+        osd_hdzero_update();
+        ims_update();
+        ui_osd_element_pos_update();
+        ht_detect_motion();
+        lv_timer_handler();
+        source_status_timer();
+        const int wait = 5000;
+#endif
         pthread_mutex_unlock(&lvgl_mutex);
         usleep(wait);
         gif_cnt++;

@@ -13,6 +13,8 @@ extern "C" {
 #define MOTION_GYRO_THR    3000
 #define MOTION_DUR_1MINUTE 60
 
+#include <stdbool.h>
+
 #include "bmi270/bmi2_defs.h"
 
 typedef struct {
@@ -53,6 +55,7 @@ void ht_init();
 void ht_enable();
 void ht_disable();
 void ht_detect_motion();
+bool ht_try_calibrate(); // false if the sensor does not answer
 void ht_calibrate();
 void ht_set_maxangle(int angle);
 void ht_set_alarm_angle();

@@ -14,6 +14,7 @@
 #include "core/app_state.h"
 #include "core/elrs.h"
 #include "core/esp32_flash.h"
+#include "core/firmware.h"
 #include "core/osd.h"
 #include "driver/beep.h"
 #include "driver/dm5680.h"
@@ -123,10 +124,6 @@ static fw_select_t fw_select_goggle;
 static fw_select_t fw_select_vtx;
 static fw_select_t *fw_select_current = &fw_select_vtx;
 
-#define ADDR_AL            0x65
-#define ADDR_FPGA          0x64
-#define I2C_Write(s, a, d) i2c_write(2, s, a, d)
-#define I2C_Read(s, a)     i2c_read(2, s, a)
 
 static bool is_need_update_progress = false;
 static bool reboot_flag = false;
@@ -217,42 +214,6 @@ static bool flash_elrs() {
 
     if (g_setting.elrs.enable)
         enable_esp32();
-
-    return ret;
-}
-
-static int flash_hdzero(const char *dst_path, const char *dst_file,
-                        const char *src_path, const char *src_file,
-                        const char *update_script, bool is_zipped) {
-    uint8_t ret = 2;
-    char cmd_buff[1024] = {0};
-
-    // Flush working directory
-    snprintf(cmd_buff,
-             sizeof(cmd_buff),
-             "rm -rf %s && mkdir -p %s",
-             dst_path, dst_path);
-
-    if (0 == system_exec(cmd_buff)) {
-        // Extract or copy files to working directory
-        if (is_zipped) {
-            snprintf(cmd_buff, sizeof(cmd_buff),
-                     "unzip %s/%s -d %s",
-                     src_path, src_file, dst_path);
-        } else {
-            snprintf(cmd_buff, sizeof(cmd_buff),
-                     "cp -a %s/%s %s/%s",
-                     src_path, src_file,
-                     dst_path, dst_file);
-        }
-        // Now begin flashing
-        if (0 == system_exec(cmd_buff)) {
-            snprintf(cmd_buff, sizeof(cmd_buff),
-                     "%s %s/%s",
-                     update_script, dst_path, dst_file);
-            ret = command_monitor(cmd_buff);
-        }
-    }
 
     return ret;
 }
@@ -359,56 +320,6 @@ static void flash_goggle() {
         lv_label_set_text(btn_goggle, buf);
     }
     lv_obj_add_flag(bar_goggle, LV_OBJ_FLAG_HIDDEN);
-}
-
-int generate_current_version(sys_version_t *sys_ver) {
-    sys_ver->va = I2C_Read(ADDR_FPGA, 0xff);
-    sys_ver->rx0 = rx_status[0].rx_ver;
-    sys_ver->rx1 = rx_status[1].rx_ver;
-    memset(sys_ver->commit, 0, sizeof(sys_ver->commit));
-
-    FILE *fp = fopen("/mnt/app/version", "r");
-    if (!fp) {
-        return -1;
-    }
-
-    // %9s to read max 9 chars and leave room for null terminator, since sys_ver->commit has length 10
-    fscanf(fp, "%hhd.%hhd.%hhd-%9s",
-           &sys_ver->app_major,
-           &sys_ver->app_minor,
-           &sys_ver->app_patch,
-           sys_ver->commit);
-    fclose(fp);
-
-    if (strlen(sys_ver->commit)) {
-        LOGI("app: %hhu.%hhu.%hhu-%s rx0: %u rx1: %u va: %u",
-             sys_ver->app_major,
-             sys_ver->app_minor,
-             sys_ver->app_patch,
-             sys_ver->commit,
-             sys_ver->rx0, sys_ver->rx1, sys_ver->va);
-
-        snprintf(sys_ver->current, CURRENT_VER_MAX, "app: %hhu.%hhu.%hhu-%s rx0: %u rx1: %u va: %u",
-                 sys_ver->app_major,
-                 sys_ver->app_minor,
-                 sys_ver->app_patch,
-                 sys_ver->commit,
-                 sys_ver->rx0, sys_ver->rx1, sys_ver->va);
-    } else {
-        LOGI("app: %hhu.%hhu.%hhu rx0: %u rx1: %u va: %u",
-             sys_ver->app_major,
-             sys_ver->app_minor,
-             sys_ver->app_patch,
-             sys_ver->rx0, sys_ver->rx1, sys_ver->va);
-
-        snprintf(sys_ver->current, CURRENT_VER_MAX, "app: %hhu.%hhu.%hhu rx0: %u rx1: %u va: %u",
-                 sys_ver->app_major,
-                 sys_ver->app_minor,
-                 sys_ver->app_patch,
-                 sys_ver->rx0, sys_ver->rx1, sys_ver->va);
-    }
-
-    return 0;
 }
 
 static const char *page_version_find_latest_fw(const char *path) {
@@ -970,39 +881,6 @@ static void page_version_on_update(uint32_t delta_ms) {
             page_version_fw_scan_for_updates();
         }
     }
-}
-
-// return: 0 = failed, 1 = done, 2 = no file, 3 = multiple files, 4 = bad file, nothing flashed,
-//         5 = chip content is wrong after flashing
-uint8_t command_monitor(char *cmd) {
-    FILE *stream;
-    char buf[256];
-    uint8_t ret = 0;
-
-    stream = popen(cmd, "r");
-    if (!stream)
-        return 0;
-
-    LOGI("---%s---", cmd);
-    // The scripts print their result on a line of its own, so compare whole lines
-    // and read until the script has finished.
-    while (fgets(buf, sizeof(buf), stream)) {
-        buf[strcspn(buf, "\r\n")] = '\0';
-        LOGI("%s", buf);
-        if (strcmp(buf, "all done") == 0)
-            ret = 1;
-        else if (strcmp(buf, "skip") == 0)
-            ret = 2;
-        else if (strcmp(buf, "repeat") == 0)
-            ret = 3;
-        else if (strcmp(buf, "bad file") == 0)
-            ret = 4;
-        else if (strcmp(buf, "chip failed") == 0)
-            ret = 5;
-    }
-    pclose(stream);
-    LOGI("");
-    return ret;
 }
 
 static void elrs_version_timer(struct _lv_timer_t *timer) {

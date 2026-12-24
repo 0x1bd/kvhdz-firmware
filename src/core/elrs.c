@@ -31,8 +31,8 @@
 #include "driver/rtc.h"
 #include "driver/uart.h"
 #include "ui/page_common.h"
-#include "ui/page_scannow.h"
-#include "ui/page_version.h"
+#include "core/scan.h"
+#include "core/firmware.h"
 
 static mspState_e input_state;
 static uint16_t offset;

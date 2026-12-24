@@ -14,14 +14,20 @@ extern "C" {
 #define DRAW_DARK   0x48484B
 #define DRAW_TICK   0x55555A
 #define DRAW_SLAB_H 112
+#define DRAW_HEIGHT 720
 
 // Every element has a fixed slot, only slots that differ from the last picture are repainted.
 void draw_slot(int slot);
+void draw_background(uint32_t color);
 void draw_text(float x, float y, float size, uint32_t color, bool right, float alpha, const char *fmt, ...);
 int draw_text_width(const char *text, int size);
+int draw_text_fit(const char *text, int size, int width);
 void draw_bar(float mid, float top, float bottom, float width, uint32_t color);
 void draw_slab(float x, int y);
-void draw_commit(bool all);
+void draw_box(int x, int y, int w, int h, uint32_t color);
+void draw_image(const uint32_t *pixels, int serial, int x, int y, int w, int h, float light); // new serial = new content
+void draw_logo(void);
+void draw_commit(bool all, int top, int bottom); // rows are multiples of 24
 void draw_split(float open); // 0 closed, 1 gone
 
 uint32_t draw_mix(uint32_t bg, uint32_t fg, float amount);

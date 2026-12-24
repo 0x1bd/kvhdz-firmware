@@ -14,19 +14,25 @@
 #include "core/app_state.h"
 #include "core/battery.h"
 #include "core/common.hh"
+#include "core/input_actions.h"
 #include "core/osd.h"
+#include "core/scan.h"
+#include "core/sdcard_tools.h"
 #include "core/settings.h"
+#include "core/source.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_items.h"
 #include "ui/menu_scan.h"
+#include "ui/menu_screen.h"
+#include "ui/menu_spring.h"
 #include "ui/page_common.h"
-#include "ui/page_scannow.h"
-#include "ui/page_source.h"
+#include "ui/ui_porting.h"
 #include "util/sdcard.h"
 
 #define FPS          90
 #define BASE_Y       412
 #define FLOOR_Y      (BASE_Y - 78)
+#define STRIP_H      168 // height of the menu over live video
 #define ROW_H        74
 #define MAP_X        332
 #define MAP_WIDTH    733
@@ -52,10 +58,6 @@ typedef struct {
     int number, freq;
 } channel_t;
 
-typedef struct {
-    float p, v, target, stiffness, damping;
-} spring_t;
-
 static channel_t channels[MAX_CHANNELS];
 static int channel_count = 0;
 static int cursor = 0;
@@ -68,12 +70,18 @@ static int row = 0, item = 0, level = 1;
 static int last_item[MAX_VISIBLE];
 static int value_before = 0;
 
-static spring_t s_slab, s_row, s_item, s_value, s_map, s_open, s_bar[MAX_CHANNELS];
-static spring_t *const springs[] = {&s_slab, &s_row, &s_item, &s_value, &s_map, &s_open};
+// open MENU_LIST or MENU_LIVE entry and where it was opened
+static const menu_item_t *opened = NULL, *live = NULL;
+static int item_above = 0;
+static const menu_screen_t *screen = NULL;
+
+static spring_t s_slab, s_row, s_item, s_value, s_map, s_open, s_edit, s_bar[MAX_CHANNELS];
+static spring_t *const springs[] = {&s_slab, &s_row, &s_item, &s_value, &s_map, &s_open, &s_edit};
 
 static bool owns_screen = false, repaint = false, changed = false, moving = false;
 static bool leaving = false, keep_place = false, autoscan = false;
 static double last_frame = 0, next_frame = 0;
+static int strip_y = 0;
 
 static double now_ms(void) {
     struct timespec t;
@@ -160,33 +168,12 @@ static const char *channel_state(int i, uint32_t *color) {
     return v > .3f ? "busy" : "free";
 }
 
-static float to(spring_t *s, float target, float stiffness, float damping) {
-    s->target = target, s->stiffness = stiffness, s->damping = damping;
-    return s->p;
-}
-
-static void snap(spring_t *s, float value) {
-    s->p = s->target = value;
-    s->v = 0;
-}
-
-static bool advance(spring_t *s, float eps, float dt) {
-    for (int k = 0; k < 4; k++) {
-        s->v += ((s->target - s->p) * s->stiffness - s->v * s->damping) * dt / 4;
-        s->p += s->v * dt / 4;
-    }
-    if (fabsf(s->target - s->p) >= eps || fabsf(s->v) >= eps * 10)
-        return true;
-    snap(s, s->target);
-    return false;
-}
-
 static bool step(float dt) {
     bool go = false;
     for (int i = 0; i < (int)(sizeof(springs) / sizeof(springs[0])); i++)
-        go |= advance(springs[i], springs[i] == &s_slab ? .1f : .002f, dt);
+        go |= spring_step(springs[i], springs[i] == &s_slab ? .1f : .002f, dt);
     for (int i = 0; i < channel_count; i++)
-        go |= advance(&s_bar[i], .1f, dt);
+        go |= spring_step(&s_bar[i], .1f, dt);
     return go;
 }
 
@@ -197,10 +184,12 @@ static const menu_item_t *current(void) {
 static void load_items(void) {
     visible_count = 0;
     if (row) {
-        const menu_topic_t *t = &menu_topics[row - 1];
-        for (int i = 0; i < t->count && visible_count < MAX_VISIBLE; i++)
-            if (menu_item_shown(&t->items[i]))
-                visible[visible_count++] = &t->items[i];
+        const bool own_list = opened && opened->items;
+        const menu_item_t *list = own_list ? opened->items : menu_topics[row - 1].items;
+        const int count = own_list ? opened->count : menu_topics[row - 1].count;
+        for (int i = 0; i < count && visible_count < MAX_VISIBLE; i++)
+            if (menu_item_shown(&list[i]))
+                visible[visible_count++] = &list[i];
     }
     item = LV_CLAMP(0, item, LV_MAX(0, visible_count - 1));
 }
@@ -227,6 +216,21 @@ static float scale_x(const menu_item_t *m, int value) {
     return SCALE_X + (float)SCALE_WIDTH * (value - m->min) / (m->max - m->min);
 }
 
+static int widest_option(const menu_item_t *m, int size) {
+    const char *const *options = menu_item_options(m);
+    int widest = 0;
+    for (int i = 0; options[i]; i++)
+        widest = LV_MAX(widest, draw_text_width(options[i], size));
+    return widest;
+}
+
+static int option_size(const menu_item_t *m) {
+    int size = 92;
+    while (size > 52 && widest_option(m, size) > 640)
+        size -= 8;
+    return size;
+}
+
 static float slab_target(void) {
     const menu_item_t *m = current();
     if (!level)
@@ -238,10 +242,7 @@ static float slab_target(void) {
     if (m->type == MENU_NUMBER)
         return scale_x(m, menu_item_get(m)) - TIP;
 
-    int widest = 0;
-    for (int i = 0; i < MENU_MAX_OPTIONS && m->options[i]; i++)
-        widest = LV_MAX(widest, draw_text_width(m->options[i], 92));
-    return LV_MIN(880, 1240 - 70 - widest);
+    return LV_MIN(880, 1240 - 70 - widest_option(m, option_size(m)));
 }
 
 static void draw_map(float tip) {
@@ -258,7 +259,7 @@ static void draw_map(float tip) {
         const float at = open ? LV_CLAMP(0, 1 - fabsf(x - tip) / reach, 1) : i == tuned;
         const float stiffness = LV_CLAMP(110, 460 - 16 * abs(i - middle), 460);
         const float height = (10 + v * 235 + near * 20 + at * 22) * (level ? 1 : .5f);
-        const float h = to(&s_bar[i], row ? 0 : height, stiffness, 1.5f * sqrtf(stiffness));
+        const float h = spring_to(&s_bar[i], row ? 0 : height, stiffness, 1.5f * sqrtf(stiffness));
         const uint32_t color = i == tuned ? DRAW_WHITE : v > .3f ? DRAW_LIGHT
                                                                  : DRAW_TICK;
 
@@ -266,59 +267,67 @@ static void draw_map(float tip) {
     }
 }
 
-static void draw_scale(const menu_item_t *m, float tip) {
+static void draw_scale(const menu_item_t *m, float tip, int floor, float tall) {
     const int ticks = LV_MIN(item_steps(m), MAX_TICKS);
     for (int i = 0; i <= ticks; i++) {
         const float x = SCALE_X + (float)SCALE_WIDTH * i / ticks;
-        draw_bar(x, FLOOR_Y - 23 - hump(x - tip, 70) * 26, FLOOR_Y - 7, ticks > 40 ? 3.5f : 8, DRAW_TICK);
+        draw_bar(x, floor - 7 - (16 + hump(x - tip, 70) * 26) * tall, floor - 7, ticks > 40 ? 3.5f : 8, DRAW_TICK);
     }
-    draw_bar(scale_x(m, value_before), FLOOR_Y - 85, FLOOR_Y - 7, ticks > 40 ? 3.5f : 8, DRAW_WHITE);
-    draw_bar(tip, FLOOR_Y - 112, FLOOR_Y + 12, 14, DRAW_RED);
+    draw_bar(scale_x(m, value_before), floor - 7 - 78 * tall, floor - 7, ticks > 40 ? 3.5f : 8, DRAW_WHITE);
+    draw_bar(tip, floor - 7 - 105 * tall, floor + 12, 14, DRAW_RED);
 }
 
 static void draw_items(float hidden) {
-    const menu_item_t *open = level == 2 ? current() : NULL;
-    const float position = to(&s_item, item, 380, 30);
-    char text[40];
+    const float position = spring_to(&s_item, item, 380, 30);
+    const float edit = spring_to(&s_edit, level == 2, 380, 36);
+    char text[48];
 
     for (int i = 0; i < visible_count; i++) {
         const menu_item_t *m = visible[i];
         const float d = i - (level ? position : 0);
         float away, y = row_y(d, &away);
-        if (d <= -4 || d >= 4 || (open && open->type == MENU_NUMBER && i < item))
+        if (d <= -4 || d >= 4)
             continue;
         if (!level)
             away = i ? 1 : 0, y -= i ? 0 : 8;
 
-        const bool on = away < .5f;
-        const float size = level ? 72 - away * 20 : 52, alpha = row_alpha(d) * (1 - hidden);
-        draw_text(520, y, size, on ? DRAW_WHITE : open ? DRAW_DARK
-                                                       : DRAW_LIGHT,
-                  false, alpha * (level || on ? 1 : .75f), "%s", m->name);
-        if (!open) {
-            menu_item_text(m, menu_item_get(m), text, sizeof(text));
-            draw_text(1240, y, size, on ? DRAW_WHITE : DRAW_GRAY, true, alpha, "%s", text);
-        }
+        // the edited entry moves to the left, the others make room
+        const bool on = away < .5f, edited = i == item && level;
+        const float move = edited ? edit : 0;
+        float size = level ? 72 - away * 20 : 52;
+        size += (draw_text_fit(m->name, 92, 400) - size) * move;
+        const float alpha = row_alpha(d) * (1 - hidden) * (edited ? 1 : 1 - edit);
+
+        draw_text(520 - 440 * move, y, size, on ? DRAW_WHITE : DRAW_LIGHT, false, alpha * (level || on ? 1 : .75f), "%s", m->name);
+        if (level == 2 && edited)
+            continue;
+        menu_item_text(m, menu_item_get(m), text, sizeof(text));
+        const int fit = draw_text_fit(text, (int)size, 690 - draw_text_width(m->name, (int)size));
+        draw_text(1240, y, fit, on ? DRAW_WHITE : DRAW_GRAY, true, alpha, "%s", text);
     }
 }
 
-static void draw_options(void) {
-    const menu_item_t *m = level == 2 ? current() : NULL;
-    const bool number = m && m->type == MENU_NUMBER;
-    const float value = to(&s_value, current() ? menu_item_get(current()) : 0, number ? 600 : 380, number ? 40 : 30);
-    char text[40];
+static void draw_value(const menu_item_t *m, int base) {
+    const bool number = m->type == MENU_NUMBER;
+    const float value = spring_to(&s_value, menu_item_get(m), number ? 600 : 380, number ? 40 : 30);
+    char text[48];
 
-    if (!m)
+    if (level < 2)
         return;
     if (number) {
         menu_item_text(m, (int)lroundf(value / m->step) * m->step, text, sizeof(text));
-        draw_text(1240, BASE_Y + (m->text ? 8 : 20), m->text ? 92 : 120, DRAW_WHITE, true, 1, "%s", text);
+        const bool small = m->text || live;
+        draw_text(1240, base + (small ? 8 : 20), small ? 92 : 120, DRAW_WHITE, true, 1, "%s", text);
         return;
     }
-    for (int i = 0; i < MENU_MAX_OPTIONS && m->options[i]; i++) {
+    const char *const *options = menu_item_options(m);
+    const int size = option_size(m);
+    for (int i = 0; options[i]; i++) {
+        const float d = i - value;
         float away;
-        const float y = row_y(i - value, &away);
-        draw_text(1240, y, 92 - away * 40, away < .5f ? DRAW_WHITE : DRAW_LIGHT, true, row_alpha(i - value), "%s", m->options[i]);
+        const float y = row_y(d, &away) - BASE_Y + base, alpha = live ? 1 - 2 * away : row_alpha(d);
+        if (d > -4 && d < 4)
+            draw_text(1240, y, size - away * (size - 52), away < .5f ? DRAW_WHITE : DRAW_LIGHT, true, alpha, "%s", options[i]);
     }
 }
 
@@ -332,7 +341,9 @@ static void draw_status(void) {
     x -= draw_text_width(volt, 40) + 36;
 
     const bool full = g_sdcard_enable && sdcard_is_full();
-    if (full || !g_sdcard_enable)
+    if (sdcard_is_repairing())
+        snprintf(card, sizeof(card), "Checking SD");
+    else if (full || !g_sdcard_enable)
         snprintf(card, sizeof(card), "%s", full ? "SD full" : "No SD");
     else
         snprintf(card, sizeof(card), "%.0f GB", sdcard_free_size() / 1024.0);
@@ -348,15 +359,15 @@ static void draw_scene(void) {
 
     const menu_item_t *m = level == 2 ? current() : NULL;
     const bool map = !row && level;
-    const float slab = to(&s_slab, slab_target(), 340, 27);
-    const float position = to(&s_row, row, 380, 30);
-    const float big = to(&s_map, map, 260, 24);
+    const float slab = spring_to(&s_slab, slab_target(), 340, 27);
+    const float position = spring_to(&s_row, row, 380, 30);
+    const float big = spring_to(&s_map, map, 260, 24);
     const float on_channel = LV_CLAMP(0, 1 - fabsf(position), 1);
     float away;
 
     draw_slot(SLOT_BARS);
     if (m && m->type == MENU_NUMBER)
-        draw_scale(m, slab + TIP);
+        draw_scale(m, slab + TIP, FLOOR_Y, 1);
     else
         draw_map(slab + TIP);
 
@@ -372,9 +383,12 @@ static void draw_scene(void) {
         const char *name = i ? menu_topics[i - 1].name : c                                    ? c->name
                                                      : g_source_info.source == SOURCE_HDMI_IN ? "HDMI"
                                                                                               : "AV in";
-        draw_text(80, y, 92 - away * 40 + (i ? 0 : big * 118), away < .5f ? DRAW_WHITE : level ? DRAW_DARK
-                                                                                               : DRAW_LIGHT,
-                  false, row_alpha(d), "%s", name);
+        if (opened && i == row)
+            name = opened->name;
+        const float size = 92 - away * 40 + (i ? 0 : big * 118);
+        draw_text(80, y, i ? draw_text_fit(name, size, 370) : size, away < .5f ? DRAW_WHITE : level ? DRAW_DARK
+                                                                                                    : DRAW_LIGHT,
+                  false, row_alpha(d) * (i == row ? 1 - s_edit.p : 1), "%s", name);
     }
 
     draw_slot(SLOT_CHANNEL);
@@ -388,9 +402,36 @@ static void draw_scene(void) {
     draw_slot(SLOT_ITEMS);
     draw_items(on_channel);
     draw_slot(SLOT_OPTIONS);
-    draw_options();
+    if (current())
+        draw_value(current(), BASE_Y);
     draw_slot(SLOT_STATUS);
     draw_status();
+    draw_logo();
+}
+
+static void draw_strip(void) {
+    load_items();
+    const menu_item_t *m = current();
+    const int floor = strip_y + STRIP_H - DRAW_SLAB_H, base = floor + BASE_Y - FLOOR_Y;
+    const float slab = spring_to(&s_slab, slab_target(), 340, 27);
+    const float position = spring_to(&s_item, item, 380, 30);
+    char text[48];
+
+    draw_slot(SLOT_BARS);
+    if (level == 2 && m->type == MENU_NUMBER)
+        draw_scale(m, slab + TIP, floor, .45f);
+    draw_slot(SLOT_SLAB);
+    draw_slab(slab, floor);
+    draw_slot(SLOT_ITEMS);
+    for (int i = 0; i < visible_count; i++) {
+        float away;
+        const float y = row_y(i - position, &away) - BASE_Y + base, alpha = 1 - 2 * away;
+        draw_text(80, y, draw_text_fit(visible[i]->name, 92, 400), DRAW_WHITE, false, alpha, "%s", visible[i]->name);
+        menu_item_text(visible[i], menu_item_get(visible[i]), text, sizeof(text));
+        draw_text(1240, y, 72, DRAW_WHITE, true, level == 2 ? 0 : alpha, "%s", text);
+    }
+    draw_slot(SLOT_OPTIONS);
+    draw_value(m, base);
 }
 
 bool menu_is_open(void) {
@@ -401,10 +442,33 @@ bool menu_owns_screen(void) {
     return owns_screen;
 }
 
+bool menu_takes_keys(void) {
+    return owns_screen || live;
+}
+
+bool menu_is_live(void) {
+    return live != NULL;
+}
+
+bool menu_is_editing(void) {
+    return level == 2;
+}
+
+void menu_open_screen(const menu_screen_t *s) {
+    screen = s;
+    repaint = changed = true;
+}
+
+void menu_init(void) {
+    input_actions_apply();
+    lvgl_screen_orbit(g_setting.osd.orbit > 0);
+}
+
 void menu_release(void) {
     if (!owns_screen)
         return;
     owns_screen = false;
+    screen = NULL;
     menu_scan_stop();
     lv_obj_invalidate(lv_scr_act());
 }
@@ -415,25 +479,77 @@ static void take_screen(void) {
     load_channels();
     if (!keep_place) {
         cursor = tuned_index();
-        row = 0, level = has_channels();
+        row = 0, level = has_channels(), opened = NULL;
         for (int i = 0; i < channel_count; i++)
-            snap(&s_bar[i], 0);
+            spring_snap(&s_bar[i], 0);
     }
     keep_place = false;
-    snap(&s_open, 0);
+    spring_snap(&s_open, 0);
 
     draw_scene();
     for (int i = 0; i < (int)(sizeof(springs) / sizeof(springs[0])); i++)
-        snap(springs[i], springs[i]->target);
+        spring_snap(springs[i], springs[i]->target);
     repaint = changed = true;
     last_frame = next_frame = now_ms();
 }
 
+static void place_strip(void) {
+    const int y = live->at_top && live->at_top() ? 0 : DRAW_HEIGHT - STRIP_H;
+    if (y == strip_y && !repaint)
+        return;
+    strip_y = y;
+    repaint = true;
+    ui_keep_rows(strip_y, strip_y + STRIP_H);
+}
+
+static void start_live(void) {
+    app_state_push(live->state);
+    draw_background(0x010101); // as the other elements over the video, never pure black
+    opened = live;
+    item = 0, level = 1;
+    repaint = true;
+    place_strip();
+    draw_strip();
+    for (int i = 0; i < (int)(sizeof(springs) / sizeof(springs[0])); i++)
+        spring_snap(springs[i], springs[i]->target);
+    last_frame = now_ms();
+}
+
+static void stop_live(void) {
+    ui_keep_rows(0, 0);
+    draw_background(0);
+    live = NULL;
+    opened = NULL;
+    item = item_above, level = 1;
+    keep_place = true;
+    app_switch_to_menu();
+}
+
+static void live_frame(float dt) {
+    place_strip();
+    const bool go = step(dt) || changed;
+    changed = false;
+    if (go || repaint) {
+        draw_strip();
+        draw_commit(repaint, strip_y, strip_y + STRIP_H);
+        repaint = false;
+    }
+}
+
 static void leave(void) {
     const source_t source = g_source_info.source;
-    keep_place = false;
+    const char *name = source == SOURCE_HDZERO ? channels[tuned_index()].name : "";
+    leaving = keep_place = false;
+
+    // HDZero needs a few seconds
+    draw_slot(0);
+    draw_text(80, BASE_Y, 210, DRAW_WHITE, false, 1, "%s", name);
+    draw_commit(true, 0, DRAW_HEIGHT);
+
     menu_release();
     source_open(source);
+    if (live)
+        start_live();
 }
 
 static void follow_autoscan(void) {
@@ -461,18 +577,29 @@ static void follow_autoscan(void) {
 void menu_frame(void) {
     static int idle = 0;
 
-    if (!owns_screen)
+    if (!owns_screen && !live)
         take_screen();
 
     const double now = now_ms();
     const float dt = LV_CLAMP(1, now - last_frame, 50) / 1000;
     last_frame = now;
 
+    if (!owns_screen) {
+        live_frame(dt);
+        return;
+    }
+    if (screen) {
+        const bool all = repaint;
+        repaint = changed = false;
+        moving = screen->frame(moving ? dt : 1.f / FPS, all);
+        return;
+    }
+
     menu_scan_run(g_init_done && !row && has_channels() && !leaving);
     if (autoscan)
         follow_autoscan();
 
-    const float open = to(&s_open, leaving, 160, 25);
+    const float open = spring_to(&s_open, leaving, 160, 25);
     const bool go = step(moving ? dt : 1.f / FPS) || changed;
     changed = false;
 
@@ -486,7 +613,7 @@ void menu_frame(void) {
             draw_split(s_open.p);
         } else {
             draw_scene();
-            draw_commit(repaint);
+            draw_commit(repaint, 0, DRAW_HEIGHT);
             repaint = false;
         }
     }
@@ -502,7 +629,7 @@ int menu_frame_wait_us(void) {
 }
 
 void menu_show_channels(void) {
-    row = 0;
+    row = 0, opened = NULL;
     load_channels();
     cursor = tuned_index();
     level = has_channels();
@@ -523,11 +650,13 @@ static void turn(int d, bool fast) {
         row = LV_CLAMP(0, row + d, menu_topic_count);
         item = last_item[row];
         load_items();
-        snap(&s_item, item);
+        spring_snap(&s_item, item);
     } else if (!row) {
         cursor = LV_CLAMP(0, cursor + d * (fast && channel_count > 12 ? 2 : 1), channel_count - 1);
     } else if (level == 1) {
-        last_item[row] = item = LV_CLAMP(0, item + d, visible_count - 1);
+        item = LV_CLAMP(0, item + d, visible_count - 1);
+        if (!opened)
+            last_item[row] = item;
     } else {
         const int steps = m->type == MENU_NUMBER ? item_steps(m) : 0;
         menu_item_set(m, menu_item_turn(m, d * (!fast ? 1 : steps > 200 ? 20
@@ -536,7 +665,16 @@ static void turn(int d, bool fast) {
                                                                         : 1)));
     }
     if (level < 2 && current())
-        snap(&s_value, menu_item_get(current()));
+        spring_snap(&s_value, menu_item_get(current()));
+}
+
+static void edit(void) {
+    const menu_item_t *m = current();
+    value_before = menu_item_get(m);
+    level = 2;
+    if (m->set)
+        m->set(value_before);
+    spring_snap(&s_value, value_before);
 }
 
 static void press(void) {
@@ -562,24 +700,36 @@ static void press(void) {
 
     switch (m->type) {
     case MENU_ACTION:
-        keep_place = true;
-        m->run();
+        if (m->confirm) {
+            edit();
+        } else if (m->run) {
+            keep_place = true;
+            m->run();
+        }
         break;
-    case MENU_PAGE:
-        menu_release();
-        keep_place = true;
-        main_menu_open_page(m->page);
+    case MENU_LIST:
+        item_above = item;
+        opened = m;
+        item = 0;
+        load_items();
+        spring_snap(&s_item, 0);
+        break;
+    case MENU_LIVE:
+        item_above = item;
+        live = m;
+        menu_fly();
         break;
     case MENU_CHOICE:
-        if (!m->options[2]) {
+        if (menu_item_options(m)[0] && !menu_item_options(m)[1])
+            break;
+        if (!m->choices && !m->options[2]) {
             menu_item_set(m, !menu_item_get(m));
             menu_item_save(m);
             break;
         }
         // fall through
     case MENU_NUMBER:
-        value_before = menu_item_get(m);
-        level = 2;
+        edit();
         break;
     }
 }
@@ -587,7 +737,14 @@ static void press(void) {
 static void back(void) {
     if (level == 2)
         menu_item_set(current(), value_before);
-    if (level) {
+    if (live && level == 1) {
+        stop_live();
+    } else if (opened && level == 1) {
+        opened = NULL;
+        item = item_above;
+        load_items();
+        spring_snap(&s_item, item);
+    } else if (level) {
         if (!row)
             cursor = tuned_index();
         level--;
@@ -599,8 +756,13 @@ static void back(void) {
 void menu_key(menu_key_t key) {
     static double last_turn = 0;
 
-    if (!owns_screen || leaving)
+    if (!menu_takes_keys() || leaving)
         return;
+    if (screen) {
+        screen->key(key);
+        changed = true;
+        return;
+    }
     autoscan = false;
     changed = true;
 
@@ -621,6 +783,11 @@ void menu_key(menu_key_t key) {
     case MENU_KEY_HOLD:
         if (level == 2)
             menu_item_save(current());
+        if (live) {
+            level = 1;
+            back();
+            break;
+        }
         if (!row && level)
             tune(cursor);
         menu_fly();

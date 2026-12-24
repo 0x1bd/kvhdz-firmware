@@ -27,7 +27,9 @@
 
 #include "core/app_state.h"
 #include "core/dvr.h"
+#include "core/fan_control.h"
 #include "core/elrs.h"
+#include "core/scan.h"
 #include "core/settings.h"
 #include "core/sleep_mode.h"
 #include "driver/beep.h"
@@ -40,17 +42,14 @@
 #include "driver/uart.h"
 #include "ui/menu_view.h"
 #include "ui/page_common.h"
-#include "ui/page_fans.h"
-#include "ui/page_headtracker.h"
-#include "ui/page_imagesettings.h"
+#include "ui/ui_porting.h"
+#ifndef HDZBOXPRO
 #include "ui/page_playback.h"
-#include "ui/page_power.h"
 #include "ui/page_scannow.h"
-#include "ui/page_source.h"
 #include "ui/ui_image_setting.h"
 #include "ui/ui_main_menu.h"
 #include "ui/ui_osd_element_pos.h"
-#include "ui/ui_porting.h"
+#endif
 
 ///////////////////////////////////////////////////////////////////////////////
 // Tune channel on video mode
@@ -308,7 +307,7 @@ static void btn_press(void) // long press left key
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
 
-    if (menu_owns_screen()) {
+    if (menu_takes_keys()) {
         pthread_mutex_lock(&lvgl_mutex);
         menu_key(MENU_KEY_HOLD);
         pthread_mutex_unlock(&lvgl_mutex);
@@ -318,11 +317,14 @@ static void btn_press(void) // long press left key
     pthread_mutex_lock(&lvgl_mutex);
 
     g_autoscan_exit = true;
+#ifndef HDZBOXPRO
     if (g_app_state == APP_STATE_MAINMENU) // Main menu -> Video
     {
         app_exit_menu();
         app_state_push(APP_STATE_VIDEO);
-    } else if ((g_app_state == APP_STATE_VIDEO) || (g_app_state == APP_STATE_IMS)) { // video -> Main menu
+    } else
+#endif
+        if ((g_app_state == APP_STATE_VIDEO) || (g_app_state == APP_STATE_IMS)) { // video -> Main menu
         if (tune_timer) {
 #if defined HDZGOGGLE
             if (g_source_info.source == SOURCE_HDZERO) {
@@ -353,18 +355,21 @@ static void btn_press(void) // long press left key
         } else {
             (*btn_press_callback)();
         }
-    } else if (g_app_state == APP_STATE_OSD_ELEMENT_PREV) {
+    } else if (g_app_state == APP_STATE_SLEEP) {
+        wake_up();
+    }
+#ifndef HDZBOXPRO
+    else if (g_app_state == APP_STATE_OSD_ELEMENT_PREV) {
         ui_osd_element_pos_cancel_and_hide();
         app_switch_to_menu();
     } else if (g_app_state == APP_STATE_PLAYBACK) {
         pb_key(DIAL_KEY_PRESS);
-    } else if (g_app_state == APP_STATE_SLEEP) {
-        wake_up();
     } else { // Sub-menu  -> Main menu
         submenu_exit();
         app_state_push(APP_STATE_MAINMENU);
         main_menu_show(true);
     }
+#endif
     pthread_mutex_unlock(&lvgl_mutex);
 }
 
@@ -377,7 +382,7 @@ static void btn_click(void) // short press enter key
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
 
-    if (menu_owns_screen()) {
+    if (menu_takes_keys()) {
         pthread_mutex_lock(&lvgl_mutex);
         menu_key(MENU_KEY_PRESS);
         pthread_mutex_unlock(&lvgl_mutex);
@@ -393,7 +398,15 @@ static void btn_click(void) // short press enter key
         }
         pthread_mutex_unlock(&lvgl_mutex);
         return;
-    } else if (g_app_state == APP_STATE_IMS) {
+    }
+#ifdef HDZBOXPRO
+    if (g_app_state == APP_STATE_SLEEP) {
+        pthread_mutex_lock(&lvgl_mutex);
+        wake_up();
+        pthread_mutex_unlock(&lvgl_mutex);
+    }
+#else
+    if (g_app_state == APP_STATE_IMS) {
         pthread_mutex_lock(&lvgl_mutex);
         if (ims_key(DIAL_KEY_CLICK))
             app_switch_to_menu();
@@ -429,6 +442,7 @@ static void btn_click(void) // short press enter key
         wake_up();
     }
     pthread_mutex_unlock(&lvgl_mutex);
+#endif
 }
 
 void rbtn_click(right_button_t click_type) {
@@ -477,10 +491,14 @@ void rbtn_click(right_button_t click_type) {
         pthread_mutex_lock(&lvgl_mutex);
 
         switch (g_app_state) {
+#ifdef HDZBOXPRO
         case APP_STATE_MAINMENU:
+        case APP_STATE_IMS:
+        case APP_STATE_OSD_ELEMENT_PREV:
             if (click_type == RIGHT_CLICK)
                 menu_key(MENU_KEY_BACK);
             break;
+#else
         case APP_STATE_SUBMENU:
         case APP_STATE_WIFI:
             if (click_type == RIGHT_CLICK)
@@ -488,6 +506,7 @@ void rbtn_click(right_button_t click_type) {
             else if (click_type == RIGHT_LONG_PRESS)
                 submenu_right_button(false);
             break;
+#endif
         case APP_STATE_VIDEO:
             if (click_type == RIGHT_CLICK) {
                 (*rbtn_click_callback)();
@@ -506,6 +525,22 @@ void rbtn_click(right_button_t click_type) {
     }
 }
 
+#ifndef HDZBOXPRO
+static void menu_roller(uint8_t key) {
+    autoscan_exit();
+    if (g_app_state == APP_STATE_MAINMENU)
+        menu_nav(key);
+    else if (g_app_state == APP_STATE_SUBMENU || g_app_state == APP_STATE_PLAYBACK || g_app_state == APP_STATE_WIFI)
+        submenu_roller(key);
+    else if (g_app_state == APP_STATE_SUBMENU_ITEM_FOCUSED)
+        submenu_roller_no_selection_change(key);
+    else if (g_app_state == APP_STATE_IMS)
+        ims_key(key);
+    else if (g_app_state == APP_STATE_OSD_ELEMENT_PREV)
+        ui_osd_element_pos_handle_input(key);
+}
+#endif
+
 static void roller_up(void) {
     LOGI("roller up (%d)", g_app_state);
 
@@ -518,7 +553,7 @@ static void roller_up(void) {
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
 
-    if (menu_owns_screen()) {
+    if (menu_takes_keys()) {
         pthread_mutex_lock(&lvgl_mutex);
         menu_key(MENU_KEY_NEXT);
         pthread_mutex_unlock(&lvgl_mutex);
@@ -526,25 +561,14 @@ static void roller_up(void) {
     }
 
     pthread_mutex_lock(&lvgl_mutex);
-    autoscan_exit();
-    if (g_app_state == APP_STATE_MAINMENU) // main menu
-    {
-        menu_nav(DIAL_KEY_UP);
-    } else if (g_app_state == APP_STATE_SUBMENU ||
-               g_app_state == APP_STATE_PLAYBACK ||
-               g_app_state == APP_STATE_WIFI) {
-        submenu_roller(DIAL_KEY_UP);
-    } else if ((g_app_state == APP_STATE_SUBMENU_ITEM_FOCUSED)) {
-        submenu_roller_no_selection_change(DIAL_KEY_UP);
-    } else if (g_app_state == APP_STATE_VIDEO) {
+    if (g_app_state == APP_STATE_VIDEO)
         (*roller_callback)(DIAL_KEY_UP);
-    } else if (g_app_state == APP_STATE_IMS) {
-        ims_key(DIAL_KEY_UP);
-    } else if (g_app_state == APP_STATE_OSD_ELEMENT_PREV) {
-        ui_osd_element_pos_handle_input(DIAL_KEY_UP);
-    } else if (g_app_state == APP_STATE_SLEEP) {
+    else if (g_app_state == APP_STATE_SLEEP)
         wake_up();
-    }
+#ifndef HDZBOXPRO
+    else
+        menu_roller(DIAL_KEY_UP);
+#endif
     pthread_mutex_unlock(&lvgl_mutex);
 }
 
@@ -560,7 +584,7 @@ static void roller_down(void) {
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
 
-    if (menu_owns_screen()) {
+    if (menu_takes_keys()) {
         pthread_mutex_lock(&lvgl_mutex);
         menu_key(MENU_KEY_PREV);
         pthread_mutex_unlock(&lvgl_mutex);
@@ -568,24 +592,14 @@ static void roller_down(void) {
     }
 
     pthread_mutex_lock(&lvgl_mutex);
-    autoscan_exit();
-    if (g_app_state == APP_STATE_MAINMENU) {
-        menu_nav(DIAL_KEY_DOWN);
-    } else if (g_app_state == APP_STATE_SUBMENU ||
-               g_app_state == APP_STATE_PLAYBACK ||
-               g_app_state == APP_STATE_WIFI) {
-        submenu_roller(DIAL_KEY_DOWN);
-    } else if ((g_app_state == APP_STATE_SUBMENU_ITEM_FOCUSED)) {
-        submenu_roller_no_selection_change(DIAL_KEY_DOWN);
-    } else if (g_app_state == APP_STATE_VIDEO) {
+    if (g_app_state == APP_STATE_VIDEO)
         (*roller_callback)(DIAL_KEY_DOWN);
-    } else if (g_app_state == APP_STATE_IMS) {
-        ims_key(DIAL_KEY_DOWN);
-    } else if (g_app_state == APP_STATE_OSD_ELEMENT_PREV) {
-        ui_osd_element_pos_handle_input(DIAL_KEY_DOWN);
-    } else if (g_app_state == APP_STATE_SLEEP) {
+    else if (g_app_state == APP_STATE_SLEEP)
         wake_up();
-    }
+#ifndef HDZBOXPRO
+    else
+        menu_roller(DIAL_KEY_DOWN);
+#endif
     pthread_mutex_unlock(&lvgl_mutex);
 }
 

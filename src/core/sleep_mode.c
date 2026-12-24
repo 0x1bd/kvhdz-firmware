@@ -3,6 +3,7 @@
 #include "core/app_state.h"
 #include "core/common.hh"
 #include "core/dvr.h"
+#include "core/fan_control.h"
 #include "core/settings.h"
 #include "driver/beep.h"
 #include "driver/dm5680.h"
@@ -10,7 +11,9 @@
 #include "driver/hardware.h"
 #include "driver/rtc6715.h"
 #include "log/log.h"
-#include "ui/page_fans.h"
+#ifndef HDZBOXPRO
+#include "ui/ui_main_menu.h"
+#endif
 
 static app_state_t previousState;
 static int fans_auto_mode_save;
@@ -72,9 +75,11 @@ void wake_up() {
     fans_top_setspeed(fan_speed_save.top);
 
     app_state_push(previousState);
-    if (previousState == APP_STATE_SUBMENU) {
+#ifndef HDZBOXPRO
+    if (previousState == APP_STATE_SUBMENU)
         submenu_exit();
-    } else if (previousState == APP_STATE_VIDEO) {
+#endif
+    if (previousState == APP_STATE_VIDEO) {
         app_switch_to_menu();          // Necessary to display the progress bar
         app_state_push(previousState); // Because app_switch_to_menu() pushes main menu state
         app_exit_menu();
