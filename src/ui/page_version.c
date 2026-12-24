@@ -351,6 +351,9 @@ static void flash_goggle() {
     } else if (ret == 4) {
         snprintf(buf, sizeof(buf), "#FF0000 %s#", _lang("Bad file, nothing changed"));
         lv_label_set_text(btn_goggle, buf);
+    } else if (ret == 5) {
+        snprintf(buf, sizeof(buf), "#FF0000 %s#", _lang("Chip failed! Keep power on, update again"));
+        lv_label_set_text(btn_goggle, buf);
     } else {
         snprintf(buf, sizeof(buf), "#FF0000 %s#", _lang("FAILED"));
         lv_label_set_text(btn_goggle, buf);
@@ -969,7 +972,8 @@ static void page_version_on_update(uint32_t delta_ms) {
     }
 }
 
-// return: 0 = failed, 1 = done, 2 = no file, 3 = multiple files, 4 = bad file, nothing flashed
+// return: 0 = failed, 1 = done, 2 = no file, 3 = multiple files, 4 = bad file, nothing flashed,
+//         5 = chip content is wrong after flashing
 uint8_t command_monitor(char *cmd) {
     FILE *stream;
     char buf[256];
@@ -993,6 +997,8 @@ uint8_t command_monitor(char *cmd) {
             ret = 3;
         else if (strcmp(buf, "bad file") == 0)
             ret = 4;
+        else if (strcmp(buf, "chip failed") == 0)
+            ret = 5;
     }
     pclose(stream);
     LOGI("");

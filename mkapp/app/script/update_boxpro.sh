@@ -27,10 +27,8 @@ elif [ $PLATFORM == "HDZBOXPRO" ]; then
 	WILDCARD_HDZ_BIN="/mnt/extsd/HDZERO_BOXPRO*.bin"	
 fi
 
-VAcount=1
-VAwrites=0
-RXcount=2
-RXwrites=0
+TMP_READBACK="${TMP_DIR}/readback.bin"
+CHIP_FAILED=0
 
 function gpio_export()
 {                                                                      
@@ -106,39 +104,67 @@ function connect_fpga_flash()
 	echo "0">/sys/class/gpio/gpio258/value
 }
 
+function file_md5()
+{
+	( md5sum "$1" || /mnt/app/services/busybox/busybox md5sum "$1" ) 2>/dev/null | cut -d " " -f 1
+}
+
+# read the chip back and compare it with the file
+# eg: check_mtd_content /dev/mtdX bin-file
+function check_mtd_content()
+{
+	want=`file_md5 $2`
+	if [ -z "$want" ]; then
+		echo "$1 can not be checked, no md5sum"
+		return 0
+	fi
+
+	size=`ls -l $2 | awk '{print $5}'`
+	rm -f ${TMP_READBACK}
+	mtd_debug read $1 0 $size ${TMP_READBACK}
+	got=`file_md5 ${TMP_READBACK}`
+	rm -f ${TMP_READBACK}
+
+	if [ "$want" == "$got" ]; then
+		echo "$1 content is ok"
+		return 0
+	fi
+	echo "$1 content is WRONG"
+	return 1
+}
+
 # eg: check_mtd_write /dev/mtdX required-size bin-file
 function check_mtd_write()
 {
 	filesize=`ls -l $3 | awk '{print $5}'`
 	mtd_info=`mtd_debug info $1`
 	echo "$mtd_info"
-	mtdsize=`echo "$mtd_info" | grep mtd.size | grep "($2)"`                
-	if [ ! -z "$mtdsize" ];then
-	        echo "$1 size is ($2)" 
-		mtdsizeB=`echo "$mtdsize" |cut -d " " -f 3`
-		echo mtd_debug erase $1 0 $mtdsizeB
-		mtd_debug erase $1 0 $mtdsizeB
-		echo mtd_debug write $1 0 $filesize $3
-		mtd_debug write $1 0 $filesize $3
-		if [ "$PLATFORM" == "HDZGOGGLE2" ] && [ "$3" == "$TMP_VA_BIN" ] ;then
-		  # write secondary VA firmware for goggle 2
-		  echo mtd_debug write $1 8388608 $filesize $3		  
-		  mtd_debug write $1 8388608 $filesize $3
-		fi		
-		if [ $? == 0 ]; then
-#			beep_success
-			if [ "$3" == "$TMP_VA_BIN" ]; then
-				VAwrites=$((VAwrites + 1))
-			fi
-			if [ "$3" == "$TMP_RX_BIN" ]; then
-				RXwrites=$((RXwrites + 1))
-			fi
-		fi 
-	else
-	        echo "$1 size is NOT ($2) !" 
-		beep_failure
+	mtdsize=`echo "$mtd_info" | grep mtd.size | grep "($2)"`
+	if [ -z "$mtdsize" ]; then
+		echo "$1 size is NOT ($2) !"
+		return 1
 	fi
+
+	echo "$1 size is ($2)"
+	mtdsizeB=`echo "$mtdsize" |cut -d " " -f 3`
+	echo mtd_debug erase $1 0 $mtdsizeB
+	mtd_debug erase $1 0 $mtdsizeB
+	echo mtd_debug write $1 0 $filesize $3
+	mtd_debug write $1 0 $filesize $3 || return 1
+	check_mtd_content $1 $3
 }
+
+# same arguments as check_mtd_write, tries a second time if the first one failed
+function write_chip()
+{
+	check_mtd_write $1 $2 $3 && return 0
+	echo "$1 failed, trying again"
+	sleep 1
+	check_mtd_write $1 $2 $3 && return 0
+	echo "$1 failed again"
+	return 1
+}
+
 function untar_file()
 {
 	FILE_TARGET="$1"
@@ -168,9 +194,9 @@ function update_rx()
 	gpio_export
 	gpio_set_reset
 	insmod /mnt/app/ko/w25q128.ko
-	check_mtd_write /dev/mtd8 1M ${TMP_RX_BIN}
+	write_chip /dev/mtd8 1M ${TMP_RX_BIN} || CHIP_FAILED=1
 	sleep 1
-	check_mtd_write /dev/mtd9 1M ${TMP_RX_BIN}
+	write_chip /dev/mtd9 1M ${TMP_RX_BIN} || CHIP_FAILED=1
 	echo "update finish RX, running"
 	gpio_clear_reset
 	sleep 1
@@ -184,7 +210,7 @@ function update_fpga()
 	gpio_set_reset
 	disconnect_fpga_flash
 	insmod /mnt/app/ko/w25q128.ko
-	check_mtd_write /dev/mtd10 16M ${TMP_VA_BIN}
+	write_chip /dev/mtd10 16M ${TMP_VA_BIN} || CHIP_FAILED=1
 	echo "update finish VA, running"
 	gpio_clear_reset
 	sleep 1
@@ -208,6 +234,10 @@ if [ ! -z "$HDZ_BIN" ]; then
 		echo "bad file"
 		exit 1
 	fi
+	# everything is extracted, make room for reading the chips back
+	case "$HDZ_BIN" in
+	/tmp/*) rm -f "$HDZ_BIN" ;;
+	esac
 	cp -f /mnt/app/setting.ini /mnt/UDISK/
 	#disable it66021
 	i2cset -y 3 0x49 0x10 0xff
@@ -217,6 +247,13 @@ if [ ! -z "$HDZ_BIN" ]; then
 	echo "6"
 	echo "6" > /tmp/progress_goggle
 	update_fpga
+	if [ $CHIP_FAILED == 1 ]; then
+		# keep the working app, so the update can be started again
+		rm -f /mnt/UDISK/setting.ini
+		beep_failure
+		echo "chip failed"
+		exit 1
+	fi
  	echo "45"
 	echo "45" > /tmp/progress_goggle
 	hdz_upgrade_app.sh
