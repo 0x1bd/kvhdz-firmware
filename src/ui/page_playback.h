@@ -52,6 +52,7 @@ extern page_pack_t pp_playback;
 void pb_key(uint8_t key);
 
 int get_videofile_cnt();
+bool videofiles_none_found();
 void clear_videofile_cnt();
 
 #ifdef __cplusplus

@@ -89,6 +89,12 @@ static void save_elrs(void) {
         disable_esp32();
 }
 
+static void text_videos(char *buf, int len, int value) {
+    if (get_videofile_cnt())
+        snprintf(buf, len, "%d", get_videofile_cnt());
+    else
+        snprintf(buf, len, "%s", videofiles_none_found() ? "None" : "");
+}
 static void text_volt(char *buf, int len, int value) { snprintf(buf, len, "%.2f V", value / 1000.0); }
 
 static void text_in_use(char *buf, int len, source_t source, const char *text) {
@@ -167,7 +173,7 @@ static const menu_item_t recording[] = {
 };
 
 static const menu_item_t videos[] = {
-    {PAGE("Watch", pp_playback)},
+    {PAGE("Watch", pp_playback), .text = text_videos},
     {PAGE("SD card", pp_storage)},
 };
 

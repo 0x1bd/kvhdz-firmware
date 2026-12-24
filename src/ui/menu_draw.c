@@ -156,6 +156,8 @@ static item_t *put(int kind, int x, int y, int w, int h, uint32_t color) {
     return i;
 }
 void draw_slot(int s) {
+    if (!s)
+        slot = 0;
     while (slot < s)
         put(NONE, 0, 0, 0, 0, 0);
 }

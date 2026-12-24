@@ -179,6 +179,12 @@ static void show_pb_item(uint8_t pos, char *label, bool star) {
     lv_obj_clear_flag(pb_ui[pos]._img, LV_OBJ_FLAG_HIDDEN);
 }
 
+static bool none_found = false;
+
+bool videofiles_none_found() {
+    return none_found;
+}
+
 int get_videofile_cnt() {
     return media_db.count;
 }
@@ -228,6 +234,7 @@ static int walk_sdcard() {
 
     struct dirent **namelist;
     int count = scandir(MEDIA_FILES_DIR, &namelist, NULL, hot_alphasort);
+    none_found = true;
     if (count == -1) {
         return 0;
     }
@@ -276,6 +283,7 @@ static int walk_sdcard() {
         LOGI("%d: %s-%dMB", media_db.count, pnode->filename, size);
 
         media_db.count++;
+        none_found = false;
     }
 
     for (size_t i = 0; i < count; i++) {
