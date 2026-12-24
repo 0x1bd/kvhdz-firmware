@@ -149,12 +149,9 @@ static void page_clock_create_dropdown(lv_obj_t *parent,
     char text[512];
     snprintf(text, sizeof(text), "%d", option);
 
-    page_clock_items[item].data.obj = create_dropdown_item(parent, page_clock_options[item].list, col, row, UI_PAGE_DROPDOWN_SIZE, 1, 4, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
+    page_clock_items[item].data.obj = create_dropdown_item(parent, page_clock_options[item].list, col, row, UI_PAGE_DROPDOWN_SIZE, 1, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
     page_clock_items[item].type = ITEM_TYPE_OBJ;
 
-#ifdef HDZBOXPRO
-    lv_obj_set_style_border_color(page_clock_items[item].data.obj, lv_color_hex(0x606060), 0);
-#endif
     int index = page_clock_get_dropdown_index(item, text);
     if (index != -1) {
         lv_dropdown_set_selected(page_clock_items[item].data.obj, index);
@@ -233,7 +230,7 @@ static void page_clock_refresh_styles() {
 
         switch (page_clock_items[i].type) {
         case ITEM_TYPE_OBJ:
-            lv_obj_remove_style(page_clock_items[i].data.obj, &style_dropdown, LV_PART_MAIN);
+            dropdown_set_focus(page_clock_items[i].data.obj, false);
             break;
         }
     }
@@ -492,11 +489,7 @@ static void page_clock_enter() {
     rtc_get_clock(&page_clock_rtc_date);
     page_clock_build_options_from_date(&page_clock_rtc_date);
     page_clock_refresh_datetime();
-    lv_obj_add_style(page_clock_items[ITEM_YEAR].data.obj, &style_dropdown, LV_PART_MAIN);
-
-#ifdef HDZBOXPRO
-    lv_obj_set_style_border_color(page_clock_items[0].data.obj, lv_palette_main(LV_PALETTE_RED), 0);
-#endif
+    dropdown_set_focus(page_clock_items[ITEM_YEAR].data.obj, true);
 }
 
 /**
@@ -519,12 +512,6 @@ static void page_clock_exit() {
     page_clock_item_focused = 0;
     page_clock_set_clock_confirm = 0;
     page_clock_item_selected = ITEM_YEAR;
-
-#ifdef HDZBOXPRO
-    for (int i = 0; i < 6; i++) {
-        lv_obj_set_style_border_color(page_clock_items[i].data.obj, lv_color_hex(0x606060), 0);
-    }
-#endif
 }
 
 /**
@@ -553,8 +540,7 @@ static void page_clock_on_roller(uint8_t key) {
                 page_clock_item_selected = ITEM_YEAR;
             }
         } else if (page_clock_selected_item_is_obj(page_clock_item_selected)) {
-            uint32_t evt = LV_KEY_DOWN;
-            lv_event_send(page_clock_items[page_clock_item_selected].data.obj, LV_EVENT_KEY, &evt);
+            dropdown_scroll(page_clock_items[page_clock_item_selected].data.obj, key);
         }
     } else if (key == DIAL_KEY_DOWN) {
         if (!page_clock_item_focused) {
@@ -562,8 +548,7 @@ static void page_clock_on_roller(uint8_t key) {
                 page_clock_item_selected = ITEM_LIST_TOTAL - 1;
             }
         } else if (page_clock_selected_item_is_obj(page_clock_item_selected)) {
-            uint32_t evt = LV_KEY_UP;
-            lv_event_send(page_clock_items[page_clock_item_selected].data.obj, LV_EVENT_KEY, &evt);
+            dropdown_scroll(page_clock_items[page_clock_item_selected].data.obj, key);
         }
     }
 
@@ -574,19 +559,10 @@ static void page_clock_on_roller(uint8_t key) {
     switch (page_clock_items[page_clock_item_selected].type) {
     case ITEM_TYPE_OBJ:
         if (page_clock_items[page_clock_item_selected].data.obj->class_p == &lv_dropdown_class) {
-            lv_obj_add_style(page_clock_items[page_clock_item_selected].data.obj, &style_dropdown, LV_PART_MAIN);
+            dropdown_set_focus(page_clock_items[page_clock_item_selected].data.obj, true);
         }
         break;
     }
-#ifdef HDZBOXPRO
-    for (int i = 0; i < 6; i++) {
-        if (i == page_clock_item_selected) {
-            lv_obj_set_style_border_color(page_clock_items[i].data.obj, lv_palette_main(LV_PALETTE_RED), 0);
-        } else {
-            lv_obj_set_style_border_color(page_clock_items[i].data.obj, lv_color_hex(0x606060), 0);
-        }
-    }
-#endif
 }
 
 /**
@@ -628,14 +604,7 @@ static void page_clock_on_click(uint8_t key, int sel) {
             page_clock_items[page_clock_item_selected].last_option =
                 lv_dropdown_get_selected(page_clock_items[page_clock_item_selected].data.obj);
 
-            lv_obj_t *list = lv_dropdown_get_list(page_clock_items[page_clock_item_selected].data.obj);
-            lv_dropdown_open(page_clock_items[page_clock_item_selected].data.obj);
-            lv_obj_add_style(list, &style_dropdown, LV_PART_MAIN);
-            lv_obj_set_style_text_color(list, lv_color_make(0, 0, 0), LV_PART_SELECTED | LV_STATE_CHECKED);
-#ifdef HDZBOXPRO
-            lv_obj_set_style_bg_color(list, lv_color_hex(TEXT_COLOR_DEFAULT), LV_PART_SELECTED | LV_STATE_CHECKED);
-            lv_obj_set_style_bg_color(list, lv_color_hex(0x000000), LV_PART_SCROLLBAR);
-#endif
+            dropdown_open(page_clock_items[page_clock_item_selected].data.obj);
             page_clock_item_focused = 1;
         } else {
             lv_event_send(page_clock_items[page_clock_item_selected].data.obj, LV_EVENT_RELEASED, NULL);

@@ -5,6 +5,7 @@
 
 #include "../conf/ui.h"
 
+#include "core/common.hh"
 #include "lang/language.h"
 #include "ui/ui_attribute.h"
 
@@ -269,23 +270,63 @@ void create_btn_item(lv_obj_t *parent, const char *name, int col, int row) {
                          LV_GRID_ALIGN_CENTER, row, 1);
 }
 
-lv_obj_t *create_dropdown_item(lv_obj_t *parent, const char *options, int col, int row, int width, int height, int col_span, int pad_top, lv_grid_align_t column_align, const lv_font_t *font) {
+#define DROPDOWN_VISIBLE_ROWS 6
+
+lv_obj_t *create_dropdown_item(lv_obj_t *parent, const char *options, int col, int row, int width, int height, int col_span, lv_grid_align_t column_align, const lv_font_t *font) {
+    const lv_coord_t font_h = lv_font_get_line_height(font);
+    const lv_coord_t row_gap = font_h / 2;
 
     lv_obj_t *obj = lv_dropdown_create(parent);
     lv_dropdown_set_options(obj, options);
+    lv_obj_add_style(obj, &style_dropdown, LV_PART_MAIN);
     lv_obj_set_style_text_font(obj, font, 0);
-    lv_obj_set_style_shadow_width(obj, 0, 0);
-    lv_obj_set_style_pad_top(obj, pad_top, 0);
     lv_obj_set_size(obj, width, height);
     lv_obj_set_style_text_color(obj, lv_color_hex(TEXT_COLOR_DISABLE), STATE_DISABLED);
-#ifdef HDZBOXPRO
-    lv_obj_set_style_bg_color(obj, lv_color_hex(0x606060), 0); // bg color
-    // lv_obj_set_style_border_width(obj, 2, 0);
-    lv_obj_set_style_border_color(obj, lv_color_hex(0x606060), 0);
-#endif
     lv_obj_set_grid_cell(obj, column_align, col, col_span, LV_GRID_ALIGN_CENTER, row, 1);
 
+    const lv_coord_t border = lv_obj_get_style_border_width(obj, LV_PART_MAIN);
+    lv_obj_set_style_pad_top(obj, (height - font_h) / 2 - border, 0);
+
+    // Padding is half a gap, so the list always shows whole rows
+    lv_obj_t *list = lv_dropdown_get_list(obj);
+    lv_obj_add_style(list, &style_dropdown, LV_PART_MAIN);
+    lv_obj_add_style(list, &style_dropdown_focus, LV_PART_MAIN);
+    lv_obj_add_style(list, &style_dropdown_selected, LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_set_style_text_font(list, font, 0);
+    lv_obj_set_style_text_line_space(list, row_gap, 0);
+    lv_obj_set_style_pad_ver(list, row_gap / 2, 0);
+    lv_obj_set_style_max_height(list, DROPDOWN_VISIBLE_ROWS * (font_h + row_gap) + 2 * border, 0);
+    lv_obj_set_style_bg_color(list, lv_color_hex(TEXT_COLOR_DEFAULT), LV_PART_SCROLLBAR);
+
     return obj;
+}
+
+void dropdown_set_focus(lv_obj_t *obj, bool focus) {
+    lv_obj_remove_style(obj, &style_dropdown_focus, LV_PART_MAIN);
+    if (focus)
+        lv_obj_add_style(obj, &style_dropdown_focus, LV_PART_MAIN);
+}
+
+// Keep the selected row in the middle of the list, so both neighbours are visible
+static void dropdown_center_selected(lv_obj_t *obj) {
+    lv_obj_t *list = lv_dropdown_get_list(obj);
+    const lv_coord_t row_h = lv_font_get_line_height(lv_obj_get_style_text_font(list, LV_PART_MAIN)) +
+                             lv_obj_get_style_text_line_space(list, LV_PART_MAIN);
+    const int last_first_row = LV_MAX(0, (int)lv_dropdown_get_option_cnt(obj) - DROPDOWN_VISIBLE_ROWS);
+    const int first_row = (int)lv_dropdown_get_selected(obj) - DROPDOWN_VISIBLE_ROWS / 2;
+
+    lv_obj_scroll_to_y(list, LV_CLAMP(0, first_row, last_first_row) * row_h, LV_ANIM_OFF);
+}
+
+void dropdown_open(lv_obj_t *obj) {
+    lv_dropdown_open(obj);
+    dropdown_center_selected(obj);
+}
+
+void dropdown_scroll(lv_obj_t *obj, uint8_t dial_key) {
+    uint32_t key = (dial_key == DIAL_KEY_DOWN) ? LV_KEY_UP : LV_KEY_DOWN;
+    lv_event_send(obj, LV_EVENT_KEY, &key);
+    dropdown_center_selected(obj);
 }
 
 static lv_coord_t col_dsc[] = {40, 150, LV_GRID_TEMPLATE_LAST};

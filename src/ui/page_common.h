@@ -153,7 +153,11 @@ void update_slider_item_with_value(slider_group_t *slider_group, int value);
 
 void create_btn_item(lv_obj_t *parent, const char *name, int col, int row);
 
-lv_obj_t *create_dropdown_item(lv_obj_t *parent, const char *options, int col, int row, int width, int height, int col_span, int pad_top, lv_grid_align_t column_align, const lv_font_t *font);
+lv_obj_t *create_dropdown_item(lv_obj_t *parent, const char *options, int col, int row, int width, int height, int col_span, lv_grid_align_t column_align, const lv_font_t *font);
+
+void dropdown_set_focus(lv_obj_t *obj, bool focus);
+void dropdown_open(lv_obj_t *obj);
+void dropdown_scroll(lv_obj_t *obj, uint8_t dial_key);
 
 lv_obj_t *create_label_item_compact(lv_obj_t *parent, const char *name, int col, int row, int cols, int height, lv_text_align_t text_align, lv_grid_align_t col_align, const lv_font_t *font);
 

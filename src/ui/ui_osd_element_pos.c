@@ -318,11 +318,10 @@ static void ui_handle_roll_up() {
 
     // if an item is focused, user input is directed at that item
     switch (ui_cur_row) {
-    case ROW_OSD_ELEMENT: {
-        uint32_t evt = LV_KEY_DOWN;
-        lv_event_send(dropdown_osd_element, LV_EVENT_KEY, &evt);
+    case ROW_OSD_ELEMENT:
+        dropdown_scroll(dropdown_osd_element, DIAL_KEY_UP);
         update_ui();
-    } break;
+        break;
 
     case ROW_OSD_ELEMENT_POS_X:
         osd_element_pos_x_dec();
@@ -362,11 +361,10 @@ static void ui_handle_roll_down() {
 
     // if an item is focused, user input is directed at that item
     switch (ui_cur_row) {
-    case ROW_OSD_ELEMENT: {
-        uint32_t evt = LV_KEY_UP;
-        lv_event_send(dropdown_osd_element, LV_EVENT_KEY, &evt);
+    case ROW_OSD_ELEMENT:
+        dropdown_scroll(dropdown_osd_element, DIAL_KEY_DOWN);
         update_ui();
-    } break;
+        break;
 
     case ROW_OSD_ELEMENT_POS_X:
         osd_element_pos_x_inc();
@@ -399,10 +397,7 @@ static int ui_handle_click() {
     case ROW_OSD_ELEMENT:
         if (ui_state != UI_STATE_FOCUSED) {
             ui_state = UI_STATE_FOCUSED;
-            lv_obj_t *list = lv_dropdown_get_list(dropdown_osd_element);
-            lv_dropdown_open(dropdown_osd_element);
-            lv_obj_add_style(list, &style_dropdown, LV_PART_MAIN);
-            lv_obj_set_style_text_color(list, lv_color_make(0, 0, 0), LV_PART_SELECTED | LV_STATE_CHECKED);
+            dropdown_open(dropdown_osd_element);
         } else {
             ui_state = UI_STATE_SCROLL;
             lv_event_send(dropdown_osd_element, LV_EVENT_RELEASED, NULL);
@@ -546,7 +541,7 @@ void ui_osd_element_pos_init(void) {
     snprintf(buf, sizeof(buf), "%s: ", _lang("Element"));
     create_label_item_compact(ui_root_container, buf, 1, ROW_OSD_ELEMENT, 1, 40, LV_TEXT_ALIGN_LEFT, LV_GRID_ALIGN_START, UI_OSD_TEXT_FONT);
     fill_osd_elements_str();
-    dropdown_osd_element = create_dropdown_item(ui_root_container, osd_elements_str, 2, ROW_OSD_ELEMENT, 160, 30, 2, 2, LV_GRID_ALIGN_STRETCH, UI_OSD_TEXT_FONT);
+    dropdown_osd_element = create_dropdown_item(ui_root_container, osd_elements_str, 2, ROW_OSD_ELEMENT, 160, 30, 2, LV_GRID_ALIGN_STRETCH, UI_OSD_TEXT_FONT);
 
     create_btn_group_item_compact(&btn_group_osd_show_element, ui_root_container, 2, _lang("Show"), _lang("Yes"), _lang("No"), "", "", ROW_OSD_SHOW_ELEMENT, 40, 80, UI_OSD_TEXT_FONT);
     create_slider_item_compact(&slider_group_osd_element_pos_x, ui_root_container, _lang("Pos-X"), OSD_ELEMENT_MAX_X_POS, 0, ROW_OSD_ELEMENT_POS_X, UI_OSD_TEXT_FONT);

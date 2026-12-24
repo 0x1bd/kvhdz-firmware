@@ -19,6 +19,8 @@ lv_style_t style_scan;
 lv_style_t style_select;
 lv_style_t style_osd;
 lv_style_t style_dropdown;
+lv_style_t style_dropdown_focus;
+lv_style_t style_dropdown_selected;
 lv_style_t style_keyboard[KB_STYLE_COUNT];
 lv_style_t style_pb, style_pb_dark;
 
@@ -140,9 +142,20 @@ int style_init(void) {
     lv_style_reset(&style_dropdown);
     lv_style_init(&style_dropdown);
     lv_style_set_bg_color(&style_dropdown, lv_color_hex(UI_STYLE_DROPDOWN_BG_COLOR));
-    lv_style_set_text_color(&style_dropdown, lv_color_hex(UI_STYLE_DROPDOWN_TEXT_COLOR));
+    lv_style_set_text_color(&style_dropdown, lv_color_hex(TEXT_COLOR_DEFAULT));
     lv_style_set_border_width(&style_dropdown, 2);
-    lv_style_set_border_color(&style_dropdown, lv_palette_main(LV_PALETTE_RED));
+    lv_style_set_border_color(&style_dropdown, lv_color_hex(UI_STYLE_DROPDOWN_EDGE_COLOR));
+    lv_style_set_radius(&style_dropdown, 4);
+    lv_style_set_shadow_width(&style_dropdown, 0);
+
+    lv_style_reset(&style_dropdown_focus);
+    lv_style_init(&style_dropdown_focus);
+    lv_style_set_border_color(&style_dropdown_focus, lv_palette_main(LV_PALETTE_RED));
+
+    lv_style_reset(&style_dropdown_selected);
+    lv_style_init(&style_dropdown_selected);
+    lv_style_set_bg_color(&style_dropdown_selected, lv_palette_darken(LV_PALETTE_RED, 3));
+    lv_style_set_text_color(&style_dropdown_selected, lv_color_white());
 
     lv_style_reset(&style_keyboard[KB_STYLE_MAIN]);
     lv_style_init(&style_keyboard[KB_STYLE_MAIN]);

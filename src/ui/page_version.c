@@ -666,7 +666,7 @@ static void page_version_fw_select_toggle_panel(fw_select_t *fw_select) {
         for (int i = 0; i < pp_version.p_arr.max; ++i) {
             lv_obj_add_flag(pp_version.p_arr.panel[i], LV_OBJ_FLAG_HIDDEN);
         }
-        lv_obj_add_style(fw_select_current->dropdown, &style_dropdown, LV_PART_MAIN);
+        dropdown_set_focus(fw_select_current->dropdown, true);
 
         pp_version.p_arr.cur = 0;
         fw_select_current->this = pp_version.p_arr;
@@ -735,27 +735,24 @@ static void page_version_on_roller_fw_select(uint8_t key) {
     for (int i = 0; i < pp_version.p_arr.max; ++i) {
         lv_obj_add_flag(pp_version.p_arr.panel[i], LV_OBJ_FLAG_HIDDEN);
     }
-    lv_obj_remove_style(fw_select_current->dropdown, &style_dropdown, LV_PART_MAIN);
+    dropdown_set_focus(fw_select_current->dropdown, false);
 
     if (fw_select_current->dropdown_focused) {
         if (key == DIAL_KEY_UP) {
             if (++fw_select_current->which >= fw_select_current->count) {
                 fw_select_current->which = fw_select_current->count - 1;
             }
-            uint32_t evt = LV_KEY_DOWN;
-            lv_event_send(fw_select_current->dropdown, LV_EVENT_KEY, &evt);
         } else if (key == DIAL_KEY_DOWN) {
             if (--fw_select_current->which < 0) {
                 fw_select_current->which = 0;
             }
-            uint32_t evt = LV_KEY_UP;
-            lv_event_send(fw_select_current->dropdown, LV_EVENT_KEY, &evt);
         }
+        dropdown_scroll(fw_select_current->dropdown, key);
     }
 
     switch (pp_version.p_arr.cur) {
     case 0:
-        lv_obj_add_style(fw_select_current->dropdown, &style_dropdown, LV_PART_MAIN);
+        dropdown_set_focus(fw_select_current->dropdown, true);
         break;
     default:
         lv_obj_clear_flag(pp_version.p_arr.panel[pp_version.p_arr.cur], LV_OBJ_FLAG_HIDDEN);
@@ -769,7 +766,7 @@ static void page_version_on_click_fw_select(uint8_t key, int sel) {
         if (fw_select_current->count > 1) {
             if (!fw_select_current->dropdown_focused) {
                 fw_select_current->dropdown_focused = true;
-                lv_dropdown_open(fw_select_current->dropdown);
+                dropdown_open(fw_select_current->dropdown);
                 pp_version.p_arr.max = 0;
             } else {
                 fw_select_current->dropdown_focused = false;
@@ -820,20 +817,16 @@ static void page_version_fw_select_create(const char *device, fw_select_t *fw_se
         lv_obj_set_style_bg_color(fw_select->this.panel[i], lv_color_make(0x44, 0x44, 0x44), 0);
     }
     fw_select->page = pp_version.p_arr;
-    fw_select->dropdown = create_dropdown_item(fw_select->container, "", 1, 0, UI_VERSION_FIRMWARE_MSGBOX_SIZE, 1, 4, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
+    fw_select->dropdown = create_dropdown_item(fw_select->container, "", 1, 0, UI_VERSION_FIRMWARE_MSGBOX_SIZE, 1, LV_GRID_ALIGN_START, UI_PAGE_TEXT_FONT);
     fw_select->update = create_label_item(fw_select->container, text, 1, 1, 4);
     snprintf(text, sizeof(text), "< %s", _lang("Back"));
     fw_select->back = create_label_item(fw_select->container, text, 1, 2, 4);
 
     lv_obj_set_style_grid_column_dsc_array(fw_select->msgbox, col_dsc, 0);
     lv_obj_set_style_grid_row_dsc_array(fw_select->msgbox, row_dsc, 0);
-    lv_obj_add_style(fw_select->dropdown, &style_dropdown, LV_PART_MAIN);
+    dropdown_set_focus(fw_select->dropdown, true);
     lv_obj_add_style(fw_select->update, &style_context, LV_PART_MAIN);
     lv_obj_add_style(fw_select->back, &style_context, LV_PART_MAIN);
-
-    lv_obj_t *list = lv_dropdown_get_list(fw_select->dropdown);
-    lv_obj_add_style(list, &style_dropdown, LV_PART_MAIN);
-    lv_obj_set_style_text_color(list, lv_color_make(0, 0, 0), LV_PART_SELECTED | LV_STATE_CHECKED);
 
     page_version_fw_select_populate(fw_select);
     page_version_fw_select_hide(fw_select);
