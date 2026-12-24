@@ -132,7 +132,7 @@ static bool is_need_update_progress = false;
 static bool reboot_flag = false;
 static lv_obj_t *cur_ver_label;
 static int reset_all_settings_confirm = CONFIRMATION_UNCONFIRMED;
-static atomic_bool autoscan_filesystem = ATOMIC_VAR_INIT(true);
+static atomic_bool autoscan_filesystem = true;
 
 #undef RETURN_ON_ERROR
 #define RETURN_ON_ERROR(m, x)              \
