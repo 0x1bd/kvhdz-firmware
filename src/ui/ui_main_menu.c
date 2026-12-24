@@ -49,13 +49,34 @@ static lv_obj_t *root_page;
  * To contain all menu pages.
  */
 
-#define PAGE_PACK_MAX_NUM 19
+#define PAGE_PACK_MAX_NUM 21
 
 static page_pack_t *page_packs[PAGE_PACK_MAX_NUM];
 static size_t page_packs_count = 0;
 static page_pack_t *post_bootup_actions[18];
 static size_t post_bootup_actions_count = 0;
 static bool bootup_actions_fired = false;
+
+/**
+ * Entries in [group_first, group_last] are only listed while the System group
+ * is open. The System entry sits right before them, the last one leads back.
+ */
+static size_t menu_selected = 0;
+static size_t group_first = 0;
+static size_t group_last = 0;
+static bool group_open = false;
+
+static lv_obj_t *page_group_create(lv_obj_t *parent, panel_arr_t *arr);
+static lv_obj_t *page_group_back_create(lv_obj_t *parent, panel_arr_t *arr);
+
+static page_pack_t pp_group = {
+    .name = "System",
+    .create = page_group_create,
+};
+
+static page_pack_t pp_group_back = {
+    .create = page_group_back_create,
+};
 
 static page_pack_t *find_pp(lv_obj_t *page) {
     for (uint32_t i = 0; i < page_packs_count; i++) {
@@ -64,6 +85,76 @@ static page_pack_t *find_pp(lv_obj_t *page) {
         }
     }
     return NULL;
+}
+
+static lv_obj_t *menu_entry(size_t index) {
+    return lv_obj_get_child(lv_obj_get_child(root_page, 0), index);
+}
+
+static bool menu_entry_is_listed(size_t index) {
+    const bool in_group = index >= group_first && index <= group_last;
+    return in_group == group_open;
+}
+
+static void menu_select(size_t index) {
+    menu_selected = index;
+    lv_event_send(menu_entry(index), LV_EVENT_CLICKED, NULL);
+}
+
+static void menu_group_update_entries() {
+    for (size_t i = 0; i < page_packs_count; i++) {
+        if (menu_entry_is_listed(i))
+            lv_obj_clear_flag(menu_entry(i), LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(menu_entry(i), LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void menu_group_show(bool open) {
+    group_open = open;
+    menu_group_update_entries();
+    menu_select(open ? group_first : group_first - 1);
+}
+
+static lv_obj_t *page_group_create(lv_obj_t *parent, panel_arr_t *arr) {
+    char buf[256];
+
+    lv_obj_t *page = lv_menu_page_create(parent, NULL);
+    lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(page, UI_PAGE_VIEW_SIZE);
+    lv_obj_add_style(page, &style_subpage, LV_PART_MAIN);
+
+    lv_obj_t *section = lv_menu_section_create(page);
+    lv_obj_add_style(section, &style_submenu, LV_PART_MAIN);
+    lv_obj_set_size(section, UI_PAGE_VIEW_SIZE);
+
+    snprintf(buf, sizeof(buf), "%s:", _lang("System"));
+    create_text(NULL, section, false, buf, LV_MENU_ITEM_BUILDER_VARIANT_2);
+
+    // list what is inside the group
+    size_t len = 0;
+    buf[0] = '\0';
+    for (size_t i = group_first; i < group_last && len < sizeof(buf); i++) {
+        len += snprintf(&buf[len], sizeof(buf) - len, "%s%s", len ? "\n" : "", _lang(page_packs[i]->name));
+    }
+
+    lv_obj_t *cont = lv_menu_cont_create(section);
+    lv_obj_t *label = lv_label_create(cont);
+    lv_label_set_text(label, buf);
+    lv_obj_set_style_text_font(label, UI_PAGE_TEXT_FONT, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(TEXT_COLOR_DEFAULT), 0);
+    lv_obj_set_style_text_line_space(label, UI_PAGE_TEXT_PAD, 0);
+    lv_obj_set_style_pad_top(label, UI_PAGE_TEXT_PAD, 0);
+
+    return page;
+}
+
+static lv_obj_t *page_group_back_create(lv_obj_t *parent, panel_arr_t *arr) {
+    static char name[32];
+    snprintf(name, sizeof(name), "< %s", _lang("Back"));
+    pp_group_back.name = name;
+
+    return page_group_create(parent, arr);
 }
 
 static void select_menu_tab(page_pack_t *pp) {
@@ -85,6 +176,13 @@ static void deselect_menu_tab(page_pack_t *pp) {
 void submenu_enter(void) {
     page_pack_t *pp = find_pp(lv_menu_get_cur_main_page(menu));
     if (!pp) {
+        return;
+    }
+
+    if (pp == &pp_group || pp == &pp_group_back) {
+        // these only switch the listed entries, we stay in the main menu
+        app_state_push(APP_STATE_MAINMENU);
+        menu_group_show(pp == &pp_group);
         return;
     }
 
@@ -208,18 +306,16 @@ void submenu_click(void) {
 }
 
 void menu_nav(uint8_t key) {
-    static int8_t selected = 0;
-    LOGI("menu_nav: key = %d,sel = %d", key, selected);
-    if (key == DIAL_KEY_DOWN) {
-        selected--;
-        if (selected < 0)
-            selected += page_packs_count;
-    } else if (key == DIAL_KEY_UP) {
-        selected++;
-        if (selected >= page_packs_count)
-            selected -= page_packs_count;
-    }
-    lv_event_send(lv_obj_get_child(lv_obj_get_child(lv_menu_get_cur_sidebar_page(menu), 0), selected), LV_EVENT_CLICKED, NULL);
+    size_t selected = menu_selected;
+    LOGI("menu_nav: key = %d,sel = %d", key, (int)selected);
+    do {
+        if (key == DIAL_KEY_DOWN) {
+            selected = (selected + page_packs_count - 1) % page_packs_count;
+        } else if (key == DIAL_KEY_UP) {
+            selected = (selected + 1) % page_packs_count;
+        }
+    } while (!menu_entry_is_listed(selected));
+    menu_select(selected);
 }
 
 static void menu_reinit(void) {
@@ -315,12 +411,16 @@ void main_menu_init(void) {
     page_packs[page_packs_count++] = &pp_playback;
     page_packs[page_packs_count++] = &pp_storage;
     page_packs[page_packs_count++] = &pp_version;
-    page_packs[page_packs_count++] = &pp_focus_chart;
+    page_packs[page_packs_count++] = &pp_group;
+    group_first = page_packs_count;
     page_packs[page_packs_count++] = &pp_clock;
     page_packs[page_packs_count++] = &pp_input;
 #if defined(HDZBOXPRO) || defined(HDZGOGGLE2)
     page_packs[page_packs_count++] = &pp_analog_rssi;
 #endif
+    page_packs[page_packs_count++] = &pp_focus_chart;
+    group_last = page_packs_count;
+    page_packs[page_packs_count++] = &pp_group_back;
     page_packs[page_packs_count++] = &pp_sleep;
 
     menu = lv_menu_create(lv_scr_act());
@@ -358,7 +458,8 @@ void main_menu_init(void) {
     lv_obj_set_style_radius(root_page, 0, 0);
 
     lv_menu_set_sidebar_page(menu, root_page);
-    lv_event_send(lv_obj_get_child(lv_obj_get_child(lv_menu_get_cur_sidebar_page(menu), 0), 0), LV_EVENT_CLICKED, NULL);
+    menu_group_update_entries();
+    menu_select(0);
     lv_obj_add_flag(lv_menu_get_sidebar_header(menu), LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(lv_menu_get_cur_sidebar_page(menu), LV_OBJ_FLAG_SCROLLABLE);
 
