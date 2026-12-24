@@ -17,8 +17,9 @@ still here with the old menu and builds, but nobody has tried it on them.
 
 - **Less rolling.** The picture is held in place for longer when the signal breaks up.
 - **Filters.** `Normal`, `Soft`, `Sharp`, `Range` and `Stock`, under `Picture`. Open
-  `With live video` there to see the change right away. `Range` smooths the picture the most and holds on the longest. It does not
-  make the receiver itself more sensitive. `Stock` is the original behavior.
+  `With live video` there to see the change right away. `Range` smooths the picture the most and
+  holds on the longest. It does not make the receiver itself more sensitive. `Stock` is the original
+  behavior.
 - **Own image settings.** Brightness, saturation and contrast are saved separately for analog.
 - **Channel picker.** Choose the band first and then the channel, with the frequency shown.
 
@@ -31,10 +32,10 @@ still here with the old menu and builds, but nobody has tried it on them.
   to fly.
 - **Channel map.** The menu opens with all channels and shows which ones are in use.
 - **Videos.** The list shows a picture of every recording. Press one to play, mark or delete it.
-- Turning or pressing the dial stops the scan at startup.
-
-- Short on-screen messages for button actions, such as `Recording started` or `SD card full`.
-- The battery warning builds up gradually, and full batteries no longer get the wrong cell count.
+- **Start.** `At start` under `System` chooses between scanning, going straight to the live video and
+  staying in the menu. Turning or pressing the dial stops the scan.
+- **Messages.** Button actions show a short message, such as `Recording started` or `SD card full`.
+- **Battery.** The battery warning builds up gradually, and full batteries no longer get the wrong cell count.
 
 ### Updates and reliability
 
