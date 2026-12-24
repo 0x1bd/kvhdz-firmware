@@ -340,12 +340,10 @@ void ui_changed(int x, int y, int w, int h) {
 void ui_flush(const uint32_t *buf, int y1, int y2) {
     const int index = target();
     uint32_t *to = buffer_at(index);
-    bool any = false;
+    int first = DISP_VER_RES_HD, last = 0;
 
     for (int j = y1 / TILE_H; j < y2 / TILE_H; j++) {
         uint8_t *tiles = stale[index][j];
-        if (!memchr(tiles, 1, sizeof(stale[index][j])))
-            continue;
         for (int i = 0; i < DISP_HOR_RES_HD / TILE_W; i++) {
             if (!tiles[i])
                 continue;
@@ -357,12 +355,13 @@ void ui_flush(const uint32_t *buf, int y1, int y2) {
                 memcpy(&to[at], &buf[at], (end - i) * TILE_W * 4);
             }
             i = end;
+            first = LV_MIN(first, j * TILE_H), last = (j + 1) * TILE_H;
         }
-        sync_rows(index, j * TILE_H, (j + 1) * TILE_H);
-        any = true;
     }
-    if (any)
+    if (last) {
+        sync_rows(index, first, last); // takes milliseconds, only once per frame
         finish_frame(index);
+    }
 }
 
 void ui_flush_row(const uint32_t *row, int y) {
