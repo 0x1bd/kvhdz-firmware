@@ -216,10 +216,7 @@ void osd_battery_voltage_show(bool bShow) {
     battery_get_voltage_str(buf);
     lv_label_set_text(g_osd_hdzero.battery_voltage[is_fhd], buf);
 
-    if (battery_is_low())
-        lv_obj_set_style_text_color(g_osd_hdzero.battery_voltage[is_fhd], lv_color_make(255, 0, 0), 0);
-    else
-        lv_obj_set_style_text_color(g_osd_hdzero.battery_voltage[is_fhd], lv_color_make(255, 255, 255), 0);
+    lv_obj_set_style_text_color(g_osd_hdzero.battery_voltage[is_fhd], lv_color_hex(battery_get_color(0xFFFFFF)), 0);
 
     lv_obj_clear_flag(g_osd_hdzero.battery_voltage[is_fhd], LV_OBJ_FLAG_HIDDEN);
 }

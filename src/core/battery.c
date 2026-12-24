@@ -10,6 +10,11 @@ sys_battery_t g_battery;
 // Full LiHV cell, a standard cell is full at 4200
 #define CELL_FULL_MV 4350
 
+// Cell voltage between two warning levels
+#define LEVEL_STEP_MV 75
+// A level is only left once the voltage recovers by this much
+#define LEVEL_HYSTERESIS_MV 30
+
 static int battery_detect_type() {
     // Fewest cells that can hold this voltage
     int cells = (read_voltage() + CELL_FULL_MV - 1) / CELL_FULL_MV;
@@ -33,16 +38,51 @@ void battery_init() {
     }
 }
 
+static battery_level_t battery_level_at(int cell_volt) {
+    const int low = g_setting.power.voltage;
+    if (cell_volt <= low)
+        return BATTERY_LEVEL_LOW;
+    if (cell_volt <= low + LEVEL_STEP_MV)
+        return BATTERY_LEVEL_SOON;
+    if (cell_volt <= low + 2 * LEVEL_STEP_MV)
+        return BATTERY_LEVEL_EARLY;
+    return BATTERY_LEVEL_OK;
+}
+
 void battery_update() {
     g_battery.voltage = read_voltage();
+
+    if (g_battery.type == 0) {
+        g_battery.level = BATTERY_LEVEL_LOW;
+        return;
+    }
+
+    const int cell_volt = battery_get_millivolts(true);
+    battery_level_t level = battery_level_at(cell_volt);
+    if (level < g_battery.level) {
+        // recovering, don't flicker between two levels
+        level = battery_level_at(cell_volt - LEVEL_HYSTERESIS_MV);
+        if (level > g_battery.level)
+            level = g_battery.level;
+    }
+    g_battery.level = level;
 }
 
 bool battery_is_low() {
-    if (g_battery.type == 0) {
-        return true;
+    return g_battery.level == BATTERY_LEVEL_LOW;
+}
+
+uint32_t battery_get_color(uint32_t color_ok) {
+    switch (g_battery.level) {
+    case BATTERY_LEVEL_EARLY:
+        return 0xFFD000;
+    case BATTERY_LEVEL_SOON:
+        return 0xFF8000;
+    case BATTERY_LEVEL_LOW:
+        return 0xFF0000;
+    default:
+        return color_ok;
     }
-    int cell_volt = battery_get_millivolts(true);
-    return cell_volt <= g_setting.power.voltage;
 }
 
 int battery_get_millivolts(bool per_cell) {

@@ -176,44 +176,27 @@ void statubar_update(void) {
     {
 #define BEEP_INTERVAL 20
         static uint8_t beep_gap = 0;
+        static battery_level_t level_last = BATTERY_LEVEL_OK;
 
-        const bool low = battery_is_low();
-        if (low)
-            lv_img_set_src(img_battery, &img_lowBattery);
-        else
-            lv_img_set_src(img_battery, &img_bat);
+        const battery_level_t level = g_battery.level;
+        const bool low = level == BATTERY_LEVEL_LOW;
+        const bool use_beep = g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_VISUAL;
+        const bool use_color = g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
 
-        switch (g_setting.power.warning_type) {
-        case SETTING_POWER_WARNING_TYPE_BEEP:
+        lv_img_set_src(img_battery, low ? &img_lowBattery : &img_bat);
+        lv_obj_set_style_text_color(label[STS_BATT], lv_color_hex(use_color ? battery_get_color(TEXT_COLOR_DEFAULT) : TEXT_COLOR_DEFAULT), 0);
+
+        if (use_beep) {
             if (low) {
                 if (beep_gap++ == BEEP_INTERVAL) {
                     beep();
                     beep_gap = 0;
                 }
-                lv_obj_set_style_text_color(label[STS_BATT], lv_color_hex(TEXT_COLOR_DEFAULT), 0);
+            } else if (level == BATTERY_LEVEL_SOON && level_last < BATTERY_LEVEL_SOON) {
+                beep(); // single heads up before the battery is low
             }
-            break;
-
-        case SETTING_POWER_WARNING_TYPE_VISUAL:
-            if (low)
-                lv_obj_set_style_text_color(label[STS_BATT], lv_color_make(255, 0, 0), 0);
-            else
-                lv_obj_set_style_text_color(label[STS_BATT], lv_color_hex(TEXT_COLOR_DEFAULT), 0);
-            break;
-
-        case SETTING_POWER_WARNING_TYPE_BOTH:
-            if (low) {
-                if (beep_gap++ == BEEP_INTERVAL) {
-                    beep();
-                    beep_gap = 0;
-                }
-                lv_obj_set_style_text_color(label[STS_BATT], lv_color_make(255, 0, 0), 0);
-            } else
-                lv_obj_set_style_text_color(label[STS_BATT], lv_color_hex(TEXT_COLOR_DEFAULT), 0);
-            break;
-        default:
-            break;
         }
+        level_last = level;
     }
 
     static int hdzero_channel_last = 0;
