@@ -97,6 +97,7 @@ void osd_hdzero_update(void);
 void osd_rec_update(bool enable);
 void osd_show(bool show);
 void osd_update_element_positions();
+uint16_t analog_channel_freq(uint8_t channel); // channel=[1:48], in MHz
 char *channel2str(uint8_t is_hdzero, uint8_t is_lowband, uint8_t channel);
 void load_fc_osd_font(uint8_t);
 void *thread_osd(void *ptr);

@@ -24,6 +24,7 @@
 #include "core/common.hh"
 #include "core/dvr.h"
 #include "core/elrs.h"
+#include "core/input_device.h"
 #include "core/msp_displayport.h"
 #include "core/settings.h"
 #include "driver/dm5680.h"
@@ -467,6 +468,110 @@ char *channel2str(uint8_t is_hdzero, uint8_t is_lowband, uint8_t channel) // cha
     }
 }
 
+uint16_t analog_channel_freq(uint8_t channel) {
+    static const uint16_t freq[48] = {
+        5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725,  // A
+        5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866,  // B
+        5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945,  // E
+        5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880,  // F
+        5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917,  // R
+        5362, 5399, 5436, 5473, 5510, 5547, 5584, 5621}; // L
+
+    return (channel >= 1 && channel <= 48) ? freq[channel - 1] : 0;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Analog band and channel selection
+typedef struct {
+    lv_obj_t *box;
+    lv_obj_t *title;
+    lv_obj_t *band[TUNE_ANALOG_BAND_NUM];
+    lv_obj_t *channel[TUNE_ANALOG_BAND_CH];
+} osd_tuner_t;
+
+static osd_tuner_t osd_tuner[2];
+
+static lv_obj_t *osd_tuner_create_cell(lv_obj_t *parent, char c, int x, int y, int w, int h) {
+    char buf[2] = {c, 0};
+    lv_obj_t *obj = lv_label_create(parent);
+
+    lv_label_set_text(obj, buf);
+    lv_obj_set_size(obj, w, h);
+    lv_obj_set_pos(obj, x, y);
+    lv_obj_set_style_text_font(obj, &lv_font_montserrat_26, 0);
+    lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_top(obj, (h - lv_font_get_line_height(&lv_font_montserrat_26)) / 2, 0);
+    lv_obj_set_style_radius(obj, 6, 0);
+    return obj;
+}
+
+static void osd_tuner_create(uint8_t fhd) {
+    static const char bands[TUNE_ANALOG_BAND_NUM + 1] = "ABEFRL"; // order of the tuner table
+    const int w = fhd ? 60 : 42, h = fhd ? 54 : 38, pad = 12;
+    const int width = TUNE_ANALOG_BAND_CH * w;
+    osd_tuner_t *t = &osd_tuner[fhd];
+
+    t->box = lv_obj_create(scr_osd[fhd]);
+    lv_obj_clear_flag(t->box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(t->box, width + 2 * pad + 4, 3 * h + 6 + 2 * pad + 4);
+    lv_obj_set_style_pad_all(t->box, pad, 0);
+    lv_obj_set_style_bg_color(t->box, lv_color_hex(0x262626), 0);
+    lv_obj_set_style_bg_opa(t->box, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(t->box, 2, 0);
+    lv_obj_set_style_border_color(t->box, lv_color_hex(0x606060), 0);
+    lv_obj_set_style_radius(t->box, 6, 0);
+    lv_obj_align(t->box, LV_ALIGN_TOP_MID, 0, fhd ? 90 : 60);
+    lv_obj_add_flag(t->box, LV_OBJ_FLAG_HIDDEN);
+
+    t->title = lv_label_create(t->box);
+    lv_obj_set_width(t->title, width);
+    lv_obj_set_pos(t->title, 0, 0);
+    lv_obj_set_style_text_font(t->title, &lv_font_montserrat_26, 0);
+    lv_obj_set_style_text_align(t->title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(t->title, lv_color_hex(0xFFFFFF), 0);
+
+    for (int i = 0; i < TUNE_ANALOG_BAND_NUM; i++)
+        t->band[i] = osd_tuner_create_cell(t->box, bands[i], (width - TUNE_ANALOG_BAND_NUM * w) / 2 + i * w, h, w, h);
+    for (int i = 0; i < TUNE_ANALOG_BAND_CH; i++)
+        t->channel[i] = osd_tuner_create_cell(t->box, '1' + i, i * w, 2 * h + 6, w, h);
+}
+
+static void osd_tuner_set_row(lv_obj_t **cells, int count, int selected, bool is_active) {
+    for (int i = 0; i < count; i++) {
+        lv_obj_set_style_text_color(cells[i], lv_color_hex((is_active || i == selected) ? 0xFFFFFF : 0x808080), 0);
+        lv_obj_set_style_bg_color(cells[i], is_active ? lv_color_hex(0xC01818) : lv_color_hex(0x505050), 0);
+        lv_obj_set_style_bg_opa(cells[i], i == selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    }
+}
+
+static void osd_tuner_update() {
+    static tune_analog_t last = {0};
+    static int last_fhd = -1; // -1 = hidden
+    tune_analog_t cur;
+
+    if (!tune_analog_get(&cur)) {
+        if (last_fhd >= 0) {
+            lv_obj_add_flag(osd_tuner[0].box, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(osd_tuner[1].box, LV_OBJ_FLAG_HIDDEN);
+            last_fhd = -1;
+        }
+        return;
+    }
+
+    // only redraw on changes
+    if (last_fhd == is_fhd && last.channel == cur.channel && last.is_band_step == cur.is_band_step)
+        return;
+
+    osd_tuner_t *t = &osd_tuner[is_fhd];
+    lv_label_set_text_fmt(t->title, "%s   %d MHz", channel2str(0, 0, cur.channel), analog_channel_freq(cur.channel));
+    osd_tuner_set_row(t->band, TUNE_ANALOG_BAND_NUM, (cur.channel - 1) / TUNE_ANALOG_BAND_CH, cur.is_band_step);
+    osd_tuner_set_row(t->channel, TUNE_ANALOG_BAND_CH, (cur.channel - 1) % TUNE_ANALOG_BAND_CH, !cur.is_band_step);
+    lv_obj_add_flag(osd_tuner[!is_fhd].box, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(t->box, LV_OBJ_FLAG_HIDDEN);
+    last = cur;
+    last_fhd = is_fhd;
+}
+
 void osd_channel_show(bool bShow) {
     uint8_t ch;
     lv_color_t color;
@@ -754,6 +859,7 @@ void osd_hdzero_update(void) {
     char buf[128], i;
 
     osd_message_update();
+    osd_tuner_update();
 
     if (g_osd_update_cnt < FC_OSD_CHECK_PERIOD)
         g_osd_update_cnt++;
@@ -1076,6 +1182,8 @@ int osd_init(void) {
 
     osd_message_create(0);
     osd_message_create(1);
+    osd_tuner_create(0);
+    osd_tuner_create(1);
 
     sem_init(&osd_semaphore, 0, 1);
 

@@ -57,6 +57,54 @@
 
 static uint8_t tune_state = 0; // 0=init; 1=waiting for key; 2=tuning
 static uint16_t tune_timer = 0;
+static uint8_t tune_ch = 0;           // selected, but not tuned yet
+static bool tune_is_band_step = false; // analog only
+static source_t tune_source = SOURCE_HDZERO;
+
+bool tune_analog_get(tune_analog_t *state) {
+    if (tune_state != 2 || tune_source != SOURCE_AV_MODULE || g_source_info.source != SOURCE_AV_MODULE || g_app_state != APP_STATE_VIDEO)
+        return false;
+
+    state->channel = tune_ch;
+    state->is_band_step = tune_is_band_step;
+    return true;
+}
+
+// return: true if the action was used by the selection, false to tune to tune_ch
+static bool tune_analog_select(uint8_t action) {
+    int band = (tune_ch - 1) / TUNE_ANALOG_BAND_CH;
+    int ch = (tune_ch - 1) % TUNE_ANALOG_BAND_CH;
+    int step = (action == DIAL_KEY_UP) ? 1 : -1;
+
+    switch (action) {
+    case DIAL_KEY_UP:
+    case DIAL_KEY_DOWN:
+        if (tune_is_band_step)
+            band = (band + step + TUNE_ANALOG_BAND_NUM) % TUNE_ANALOG_BAND_NUM;
+        else
+            ch = (ch + step + TUNE_ANALOG_BAND_CH) % TUNE_ANALOG_BAND_CH;
+        tune_ch = band * TUNE_ANALOG_BAND_CH + ch + 1;
+        break;
+
+    case DIAL_KEY_CLICK:
+        if (!tune_is_band_step)
+            return false;
+        tune_is_band_step = false;
+        break;
+
+    case DIAL_KEY_PRESS:
+        if (!tune_is_band_step)
+            return false;
+        // cancel
+        tune_timer = 0;
+        tune_state = 1;
+        channel_osd_mode = CHANNEL_SHOWTIME;
+        return true;
+    }
+
+    tune_timer = TUNER_TIMER_LEN;
+    return true;
+}
 
 #define EPOLL_FD_CNT 4
 
@@ -73,8 +121,6 @@ void exit_tune_channel() {
 }
 
 void tune_channel(uint8_t action) {
-    static uint8_t channel = 0;
-
     if (g_setting.ease.no_dial)
         return;
 
@@ -91,6 +137,10 @@ void tune_channel(uint8_t action) {
 
     LOGI("tune_channel:%d", action);
 
+    // source was changed while selecting
+    if (tune_state == 2 && tune_source != g_source_info.source)
+        tune_state = 0;
+
     if (tune_state == 0) {
         channel_osd_mode = 0;
         tune_state = 1;
@@ -99,23 +149,32 @@ void tune_channel(uint8_t action) {
     if (tune_state == 1) {
         if ((action == DIAL_KEY_UP) || (action == DIAL_KEY_DOWN)) {
             tune_timer = TUNER_TIMER_LEN;
-            tune_state = 2;
+            tune_source = g_source_info.source;
 
 #if defined HDZGOGGLE
-            channel = g_setting.scan.channel;
+            tune_ch = g_setting.scan.channel;
 #elif defined(HDZBOXPRO) || defined(HDZGOGGLE2)
             if (g_source_info.source == SOURCE_HDZERO) {
-                channel = g_setting.scan.channel;
+                tune_ch = g_setting.scan.channel;
             } else if (g_source_info.source == SOURCE_AV_MODULE) {
-                channel = g_setting.source.analog_channel;
+                // the first turn only opens the selection
+                tune_ch = g_setting.source.analog_channel ? g_setting.source.analog_channel : 1;
+                tune_is_band_step = true;
+                channel_osd_mode = 0;
+                tune_state = 2;
+                return;
             } else {
                 return;
             }
 #endif
+            tune_state = 2;
         }
     }
 
     if (tune_state != 2)
+        return;
+
+    if (tune_source == SOURCE_AV_MODULE && tune_analog_select(action))
         return;
 
     uint8_t channel_num;
@@ -128,24 +187,24 @@ void tune_channel(uint8_t action) {
 
     switch (action) {
     case DIAL_KEY_UP: // Tune up
-        if (channel == channel_num)
-            channel = 1;
+        if (tune_ch == channel_num)
+            tune_ch = 1;
         else
-            channel++;
+            tune_ch++;
         break;
 
     case DIAL_KEY_DOWN: // Tune down
-        if (channel == 1)
-            channel = channel_num;
+        if (tune_ch == 1)
+            tune_ch = channel_num;
         else
-            channel--;
+            tune_ch--;
         break;
 
     case DIAL_KEY_PRESS: // confirm to tune with VTX freq send
     case DIAL_KEY_CLICK: // confirm to tune
         if (g_source_info.source == SOURCE_HDZERO) {
-            if (g_setting.scan.channel != channel) {
-                g_setting.scan.channel = channel;
+            if (g_setting.scan.channel != tune_ch) {
+                g_setting.scan.channel = tune_ch;
                 ini_putl("scan", "channel", g_setting.scan.channel, SETTING_INI);
                 dvr_cmd(DVR_STOP);
                 hdzero_switch_channel(g_setting.scan.channel - 1);
@@ -154,8 +213,8 @@ void tune_channel(uint8_t action) {
                 }
             }
         } else if (g_source_info.source == SOURCE_AV_MODULE) {
-            if (g_setting.source.analog_channel != channel) {
-                g_setting.source.analog_channel = channel;
+            if (g_setting.source.analog_channel != tune_ch) {
+                g_setting.source.analog_channel = tune_ch;
                 ini_putl("source", "analog_channel", g_setting.source.analog_channel, SETTING_INI);
                 dvr_cmd(DVR_STOP);
                 rtc6715.set_ch(g_setting.source.analog_channel - 1);
@@ -174,7 +233,7 @@ void tune_channel(uint8_t action) {
         break;
     }
 
-    channel_osd_mode = 0x80 | channel;
+    channel_osd_mode = 0x80 | tune_ch;
     tune_timer = TUNER_TIMER_LEN;
 }
 
