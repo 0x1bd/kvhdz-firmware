@@ -368,7 +368,7 @@ void settings_load(void) {
         g_setting.scan.channel = 1;
     }
     if (g_setting.source.analog_channel > ANALOG_CHANNEL_NUM) {
-        g_setting.scan.channel = 33;
+        g_setting.source.analog_channel = g_setting_defaults.source.analog_channel;
     }
 
     // autoscan
