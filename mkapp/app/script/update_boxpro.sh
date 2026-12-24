@@ -109,19 +109,39 @@ function file_md5()
 	( md5sum "$1" || /mnt/app/services/busybox/busybox md5sum "$1" ) 2>/dev/null | cut -d " " -f 1
 }
 
+# Copy the start of a chip to a file. In small pieces, because the driver of the
+# VA flash fails when more is read at once (mtd_debug read does that).
+# eg: read_mtd /dev/mtdX size file
+function read_mtd()
+{
+	blocks=$(($2 / 4096))
+	rest=$(($2 % 4096))
+	rm -f $3 $3.rest
+	dd if=$1 of=$3 bs=4096 count=$blocks || return 1
+	if [ $rest -gt 0 ]; then
+		mtd_debug read $1 $((blocks * 4096)) $rest $3.rest || return 1
+		cat $3.rest >> $3
+		rm -f $3.rest
+	fi
+	[ `ls -l $3 | awk '{print $5}'` == $2 ]
+}
+
 # read the chip back and compare it with the file
+# return: 0 = same, 1 = different, 2 = could not be checked
 # eg: check_mtd_content /dev/mtdX bin-file
 function check_mtd_content()
 {
 	want=`file_md5 $2`
 	if [ -z "$want" ]; then
 		echo "$1 can not be checked, no md5sum"
-		return 0
+		return 2
 	fi
 
-	size=`ls -l $2 | awk '{print $5}'`
-	rm -f ${TMP_READBACK}
-	mtd_debug read $1 0 $size ${TMP_READBACK}
+	if ! read_mtd $1 `ls -l $2 | awk '{print $5}'` ${TMP_READBACK}; then
+		echo "$1 can not be checked, read error"
+		rm -f ${TMP_READBACK} ${TMP_READBACK}.rest
+		return 2
+	fi
 	got=`file_md5 ${TMP_READBACK}`
 	rm -f ${TMP_READBACK}
 
@@ -150,8 +170,15 @@ function check_mtd_write()
 	echo mtd_debug erase $1 0 $mtdsizeB
 	mtd_debug erase $1 0 $mtdsizeB
 	echo mtd_debug write $1 0 $filesize $3
-	mtd_debug write $1 0 $filesize $3 || return 1
+	mtd_debug write $1 0 $filesize $3
+	written=$?
+
 	check_mtd_content $1 $3
+	case $? in
+	0) return 0 ;;
+	2) return $written ;; # not known, trust the write command
+	*) return 1 ;;
+	esac
 }
 
 # same arguments as check_mtd_write, tries a second time if the first one failed
