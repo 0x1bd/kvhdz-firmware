@@ -273,7 +273,7 @@ static const menu_item_t firmware[] = {
 };
 
 static const menu_item_t system_items[] = {
-    {CHOICE("Auto scan", autoscan.status, "autoscan", "status", "On", "Last channel", "Off")},
+    {CHOICE("At start", autoscan.status, "autoscan", "status", "Scan", "Live video", "Menu")},
     {CHOICE("Start with", autoscan.source, "autoscan", "source", "Last", "HDZero", "Analog", "AV in", "HDMI in")},
     {LIST("Clock", clock_items), .text = text_clock},
     {SWITCH("ELRS", elrs.enable, "elrs", "enable"), .shown = has_esp32, .saved = save_elrs},

@@ -460,6 +460,8 @@ void menu_open_screen(const menu_screen_t *s) {
 }
 
 void menu_init(void) {
+    battery_init();
+    g_battery.offset = g_setting.power.calibration_offset;
     input_actions_apply();
     lvgl_screen_orbit(g_setting.osd.orbit > 0);
 }

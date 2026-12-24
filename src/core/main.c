@@ -30,6 +30,7 @@ SDL_mutex *global_sdl_mutex;
 #include "core/self_test.h"
 #include "core/settings.h"
 #include "core/sleep_mode.h"
+#include "core/source.h"
 #include "core/thread.h"
 #include "driver/beep.h"
 #include "driver/dm5680.h"
@@ -62,7 +63,39 @@ SDL_mutex *global_sdl_mutex;
 
 int gif_cnt = 0;
 
-#ifndef HDZBOXPRO
+#ifdef HDZBOXPRO
+static source_t start_source(void) {
+    const int source = g_setting.autoscan.source == SETTING_AUTOSCAN_SOURCE_LAST ? g_setting.autoscan.last_source : g_setting.autoscan.source;
+    switch (source) {
+    case SETTING_AUTOSCAN_SOURCE_AV_MODULE:
+        return SOURCE_AV_MODULE;
+    case SETTING_AUTOSCAN_SOURCE_AV_IN:
+        return SOURCE_AV_IN;
+    case SETTING_AUTOSCAN_SOURCE_HDMI_IN:
+        return SOURCE_HDMI_IN;
+    default:
+        return SOURCE_HDZERO;
+    }
+}
+
+static bool starts_with_video(void) {
+    return g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_LAST;
+}
+
+void start_running(void) {
+    g_hw_stat.av_pal[0] = g_hw_stat.av_pal[1] = g_setting.source.analog_format;
+    if (starts_with_video()) {
+        if (g_source_info.source == SOURCE_HDMI_IN)
+            sleep(2);
+        source_open(g_source_info.source);
+    } else if (g_source_info.source == SOURCE_HDZERO && g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_ON && g_init_done == 0) {
+        menu_autoscan();
+    }
+
+    if (g_setting.elrs.enable)
+        enable_esp32();
+}
+#else
 static void *thread_autoscan(void *ptr) {
     for (;;) {
         pthread_mutex_lock(&lvgl_mutex);
@@ -84,7 +117,6 @@ a_exit:
     pthread_exit(NULL);
     return NULL;
 }
-#endif
 
 void start_running(void) {
     int source;
@@ -97,13 +129,9 @@ void start_running(void) {
         g_source_info.source = SOURCE_HDZERO;
         // go autoscan only if no dial up/down during initialization
         if ((g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_ON) && (g_init_done == 0)) {
-#ifdef HDZBOXPRO
-            menu_autoscan();
-#else
             pthread_t pid;
             g_autoscan_exit = false;
             pthread_create(&pid, NULL, thread_autoscan, NULL);
-#endif
         } else if (g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_LAST) {
             app_state_push(APP_STATE_VIDEO);
             app_switch_to_hdzero(true);
@@ -136,6 +164,7 @@ void start_running(void) {
     if (g_setting.elrs.enable)
         enable_esp32();
 }
+#endif
 
 static void device_init(void) {
     self_test();
@@ -200,8 +229,12 @@ int main(int argc, char *argv[]) {
     // 4. Initilize UI
     lvgl_init();
 #ifdef HDZBOXPRO
+    g_source_info.source = start_source();
     menu_init();
-    menu_frame();
+    if (starts_with_video())
+        ui_fill(0xFF000000, 0, DISP_VER_RES_HD);
+    else
+        menu_frame();
 #else
     main_menu_init();
     statusbar_init();
