@@ -348,6 +348,9 @@ static void flash_goggle() {
     } else if (ret == 3) {
         snprintf(buf, sizeof(buf), "#FFFF00 %s. %s.#", _lang("Multiple versions been found"), _lang("Keep only one"));
         lv_label_set_text(btn_goggle, buf);
+    } else if (ret == 4) {
+        snprintf(buf, sizeof(buf), "#FF0000 %s#", _lang("Bad file, nothing changed"));
+        lv_label_set_text(btn_goggle, buf);
     } else {
         snprintf(buf, sizeof(buf), "#FF0000 %s#", _lang("FAILED"));
         lv_label_set_text(btn_goggle, buf);
@@ -966,32 +969,31 @@ static void page_version_on_update(uint32_t delta_ms) {
     }
 }
 
+// return: 0 = failed, 1 = done, 2 = no file, 3 = multiple files, 4 = bad file, nothing flashed
 uint8_t command_monitor(char *cmd) {
     FILE *stream;
-    char buf[128];
-    size_t rsize = 0;
-    uint8_t ret;
+    char buf[256];
+    uint8_t ret = 0;
 
     stream = popen(cmd, "r");
     if (!stream)
         return 0;
 
     LOGI("---%s---", cmd);
-    ret = 0;
-    do {
-        rsize = fread(buf, sizeof(char), sizeof(buf), stream);
+    // The scripts print their result on a line of its own, so compare whole lines
+    // and read until the script has finished.
+    while (fgets(buf, sizeof(buf), stream)) {
+        buf[strcspn(buf, "\r\n")] = '\0';
         LOGI("%s", buf);
-        if (strstr(buf, "all done")) {
+        if (strcmp(buf, "all done") == 0)
             ret = 1;
-            break;
-        } else if (strstr(buf, "skip")) {
+        else if (strcmp(buf, "skip") == 0)
             ret = 2;
-            break;
-        } else if (strstr(buf, "repeat")) {
+        else if (strcmp(buf, "repeat") == 0)
             ret = 3;
-            break;
-        }
-    } while (rsize == sizeof(buf));
+        else if (strcmp(buf, "bad file") == 0)
+            ret = 4;
+    }
     pclose(stream);
     LOGI("");
     return ret;

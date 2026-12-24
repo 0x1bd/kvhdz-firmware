@@ -205,6 +205,7 @@ if [ ! -z "$HDZ_BIN" ]; then
 	echo "0"
 	if ! untar_file "$HDZ_BIN"; then
 		echo "firmware file is damaged or not for this goggle, nothing flashed"
+		echo "bad file"
 		exit 1
 	fi
 	cp -f /mnt/app/setting.ini /mnt/UDISK/
