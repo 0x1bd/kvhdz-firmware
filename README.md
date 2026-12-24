@@ -7,7 +7,8 @@ It focuses on a steadier analog picture, quicker controls and safer updates.
 ![Main menu](docs/images/menu.png)
 
 This is an unofficial project and not supported by HDZero. It is only tested on a plain BoxPro.
-The code for the other goggles is still here and builds, but nobody has tried it on them.
+The BoxPro+ has no menu for Wi-Fi and ELRS binding in this version. The code for the other goggles is
+still here with the old menu and builds, but nobody has tried it on them.
 **Flash it at your own risk** and keep an official firmware file around.
 
 ## What is different
@@ -15,19 +16,24 @@ The code for the other goggles is still here and builds, but nobody has tried it
 ### Analog
 
 - **Less rolling.** The picture is held in place for longer when the signal breaks up.
-- **Filters.** `Normal`, `Soft`, `Sharp`, `Range` and `Stock`, in the image settings you open while
-  watching analog video. `Range` smooths the picture the most and holds on the longest. It does not
+- **Filters.** `Normal`, `Soft`, `Sharp`, `Range` and `Stock`, under `Picture`. Open
+  `With live video` there to see the change right away. `Range` smooths the picture the most and holds on the longest. It does not
   make the receiver itself more sensitive. `Stock` is the original behavior.
 - **Own image settings.** Brightness, saturation and contrast are saved separately for analog.
 - **Channel picker.** Choose the band first and then the channel, with the frequency shown.
 
 ![Channel picker](docs/images/channel-picker.png)
 
-### Controls and menu
+### Menu
+
+- **New design.** The whole menu is new, from the channel map to the video player. Turn the dial to
+  choose, press it to open or change something, press the right button to go back and hold the dial
+  to fly.
+- **Channel map.** The menu opens with all channels and shows which ones are in use.
+- **Videos.** The list shows a picture of every recording. Press one to play, mark or delete it.
+- Turning or pressing the dial stops the scan at startup.
 
 - Short on-screen messages for button actions, such as `Recording started` or `SD card full`.
-- Double click the dial to stop the scan at startup.
-- Rarely used pages are grouped under `System`, and dropdowns are easier to read.
 - The battery warning builds up gradually, and full batteries no longer get the wrong cell count.
 
 ### Updates and reliability
@@ -42,7 +48,7 @@ The code for the other goggles is still here and builds, but nobody has tried it
 
 1. [Build the firmware](#build) and copy the `HDZERO_BOXPRO-….bin` file to the SD card.
 2. Use a charged battery. Losing power during an update can damage the installation.
-3. Open **Firmware** in the goggle menu, update the goggle and select the file.
+3. Open **System**, then **Firmware** and **Update** in the goggle menu and select the file.
 4. Wait for "Update complete", then turn the goggles off and on again.
 
 The Firmware page shows the installed version, which ends in the commit it was built from.
