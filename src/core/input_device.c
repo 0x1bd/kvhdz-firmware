@@ -38,6 +38,7 @@
 #include "driver/rtc6715.h"
 #include "driver/screen.h"
 #include "driver/uart.h"
+#include "ui/menu_view.h"
 #include "ui/page_common.h"
 #include "ui/page_fans.h"
 #include "ui/page_headtracker.h"
@@ -307,6 +308,13 @@ static void btn_press(void) // long press left key
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
 
+    if (menu_owns_screen()) {
+        pthread_mutex_lock(&lvgl_mutex);
+        menu_key(MENU_KEY_HOLD);
+        pthread_mutex_unlock(&lvgl_mutex);
+        return;
+    }
+
     pthread_mutex_lock(&lvgl_mutex);
 
     g_autoscan_exit = true;
@@ -368,6 +376,13 @@ static void btn_click(void) // short press enter key
 
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
+
+    if (menu_owns_screen()) {
+        pthread_mutex_lock(&lvgl_mutex);
+        menu_key(MENU_KEY_PRESS);
+        pthread_mutex_unlock(&lvgl_mutex);
+        return;
+    }
 
     if (g_app_state == APP_STATE_VIDEO) {
         pthread_mutex_lock(&lvgl_mutex);
@@ -462,6 +477,10 @@ void rbtn_click(right_button_t click_type) {
         pthread_mutex_lock(&lvgl_mutex);
 
         switch (g_app_state) {
+        case APP_STATE_MAINMENU:
+            if (click_type == RIGHT_CLICK)
+                menu_key(MENU_KEY_BACK);
+            break;
         case APP_STATE_SUBMENU:
         case APP_STATE_WIFI:
             if (click_type == RIGHT_CLICK)
@@ -499,6 +518,13 @@ static void roller_up(void) {
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
 
+    if (menu_owns_screen()) {
+        pthread_mutex_lock(&lvgl_mutex);
+        menu_key(MENU_KEY_NEXT);
+        pthread_mutex_unlock(&lvgl_mutex);
+        return;
+    }
+
     pthread_mutex_lock(&lvgl_mutex);
     autoscan_exit();
     if (g_app_state == APP_STATE_MAINMENU) // main menu
@@ -533,6 +559,13 @@ static void roller_down(void) {
 
     if (g_app_state == APP_STATE_USER_INPUT_DISABLED)
         return;
+
+    if (menu_owns_screen()) {
+        pthread_mutex_lock(&lvgl_mutex);
+        menu_key(MENU_KEY_PREV);
+        pthread_mutex_unlock(&lvgl_mutex);
+        return;
+    }
 
     pthread_mutex_lock(&lvgl_mutex);
     autoscan_exit();

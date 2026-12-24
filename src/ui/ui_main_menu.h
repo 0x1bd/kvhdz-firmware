@@ -43,6 +43,7 @@ extern progress_bar_t progress_bar;
 void main_menu_init();
 void main_menu_update();
 void main_menu_show(bool is_show);
+void main_menu_open_page(page_pack_t *pp);
 bool main_menu_is_shown(void);
 
 void menu_nav(uint8_t key);

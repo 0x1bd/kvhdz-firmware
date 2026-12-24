@@ -105,7 +105,7 @@ void page_osd_update_ui_elements() {
     btn_group_set_sel(&btn_group_osd_mode, g_setting.osd.embedded_mode);
 }
 
-static void open_element_pos_preview() {
+void page_osd_move_elements() {
     if (SOURCE_HDZERO == g_source_info.source) {
         progress_bar.start = 1;
         HDZero_open(g_setting.source.hdzero_bw);
@@ -124,7 +124,7 @@ static void on_click(uint8_t key, int sel) {
     switch (sel) {
 
     case ROW_ADJUST_OSD_ELEMENTS:
-        open_element_pos_preview();
+        page_osd_move_elements();
         break;
 
     case ROW_OSD_STARTUP_VISIBILITY:

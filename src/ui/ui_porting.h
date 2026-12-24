@@ -6,6 +6,7 @@ extern "C" {
 
 #include "../conf/ui.h"
 #include <stdbool.h>
+#include <stdint.h>
 
 #define DISP_OVERSCAN    8
 #define DISP_HOR_RES_HD  1280
@@ -19,6 +20,10 @@ int lvgl_init_porting();
 int lvgl_switch_to_720p();
 int lvgl_switch_to_1080p();
 void lvgl_screen_orbit(bool enable);
+
+void ui_flush(const uint32_t *buf, int x, int y, int w, int h);
+void ui_flush_row(const uint32_t *row, int y);
+void ui_flush_end(int y1, int y2);
 
 #ifdef __cplusplus
 }

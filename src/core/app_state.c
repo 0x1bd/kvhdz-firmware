@@ -15,6 +15,7 @@
 #include "driver/it66121.h"
 #include "driver/rtc6715.h"
 #include "driver/screen.h"
+#include "ui/menu_view.h"
 #include "ui/page_common.h"
 #include "ui/page_imagesettings.h"
 #include "ui/ui_image_setting.h"
@@ -77,6 +78,7 @@ void app_exit_menu() {
 }
 
 void app_switch_to_analog(bool is_av_in) {
+    menu_release();
     dvr_update_vi_conf(VR_720P50);
     osd_fhd(0);
     osd_show(true);
@@ -109,6 +111,7 @@ void app_switch_to_analog(bool is_av_in) {
 }
 
 void app_switch_to_hdmi_in() {
+    menu_release();
     ims_apply_source(false);
 
     rtc6715.init(0, 0);
@@ -147,6 +150,7 @@ void app_switch_to_hdmi_in() {
 void app_switch_to_hdzero(bool is_default) {
     int ch;
 
+    menu_release();
     ims_apply_source(false);
 
     rtc6715.init(0, 0);

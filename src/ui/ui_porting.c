@@ -1,6 +1,9 @@
 #include "ui/ui_porting.h"
+#include "ui/menu_view.h"
 
 #include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
 
 #include <log/log.h>
 
@@ -39,6 +42,11 @@ static lv_disp_t *disp;
 
 static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color_p) {
     static int orbit_flush = 0;
+
+    if (menu_owns_screen()) {
+        lv_disp_flush_ready(disp);
+        return;
+    }
 
     // Manipulates the orbiting speed
     if (++orbit_flush % 500 == 0) {
@@ -114,6 +122,44 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
 
     lv_disp_flush_ready(disp);
 }
+
+#ifdef HDZBOXPRO
+#ifndef EMULATOR_BUILD
+void ui_flush(const uint32_t *buf, int x, int y, int w, int h) {
+    for (int j = y; j < y + h; j++)
+        memcpy((uint32_t *)fbdev.fb_mem + j * DISP_HOR_RES_HD + x, &buf[j * DISP_HOR_RES_HD + x], w * 4);
+}
+
+void ui_flush_row(const uint32_t *row, int y) {
+    memcpy((uint32_t *)fbdev.fb_mem + y * DISP_HOR_RES_HD, row, DISP_HOR_RES_HD * 4);
+}
+
+void ui_flush_end(int y1, int y2) {
+    void *area[2] = {(uint32_t *)fbdev.fb_mem + y1 * DISP_HOR_RES_HD, (uint32_t *)fbdev.fb_mem + y2 * DISP_HOR_RES_HD};
+    ioctl(fbdev.fb, FBIO_CACHE_SYNC, area);
+}
+#else
+static uint32_t ui_screen[DISP_HOR_RES_HD * DISP_VER_RES_HD];
+
+void ui_flush(const uint32_t *buf, int x, int y, int w, int h) {
+    for (int j = y; j < y + h; j++)
+        memcpy(&ui_screen[j * DISP_HOR_RES_HD + x], &buf[j * DISP_HOR_RES_HD + x], w * 4);
+}
+
+void ui_flush_row(const uint32_t *row, int y) {
+    memcpy(&ui_screen[y * DISP_HOR_RES_HD], row, DISP_HOR_RES_HD * 4);
+}
+
+void ui_flush_end(int y1, int y2) {
+    const SDL_Rect r = {0, 0, DISP_HOR_RES_HD, DISP_VER_RES_HD};
+    SDL_LockMutex(global_sdl_mutex);
+    SDL_UpdateTexture(texture, &r, ui_screen, DISP_HOR_RES_HD * 4);
+    SDL_RenderCopy(renderer, texture, &r, &r);
+    SDL_RenderPresent(renderer);
+    SDL_UnlockMutex(global_sdl_mutex);
+}
+#endif
+#endif
 
 int lvgl_init_porting() {
 #ifndef EMULATOR_BUILD

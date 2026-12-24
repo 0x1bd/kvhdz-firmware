@@ -274,6 +274,23 @@ static void page_source_select_analog() {
     dvr_enable_line_out(true);
 }
 
+void source_open(source_t source) {
+    switch (source) {
+    case SOURCE_HDZERO:
+        page_source_select_hdzero();
+        break;
+    case SOURCE_AV_MODULE:
+        page_source_select_analog();
+        break;
+    case SOURCE_AV_IN:
+        page_source_select_av_in();
+        break;
+    case SOURCE_HDMI_IN:
+        app_switch_to_hdmi_in();
+        break;
+    }
+}
+
 static void source_message() {
     switch (g_source_info.source) {
     case SOURCE_HDZERO:

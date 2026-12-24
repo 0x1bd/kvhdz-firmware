@@ -15,8 +15,6 @@
 
 #include "../core/common.hh"
 
-#define FBIO_CACHE_SYNC 0x4630
-
 // open & init a frame buffer
 int fb_open(PFBDEV pFbdev) {
     pFbdev->fb = open(pFbdev->dev, O_RDWR);

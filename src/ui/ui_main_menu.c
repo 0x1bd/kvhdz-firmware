@@ -352,6 +352,20 @@ void main_menu_show(bool is_show) {
     }
 }
 
+void main_menu_open_page(page_pack_t *pp) {
+    for (size_t i = 0; i < page_packs_count; i++) {
+        if (page_packs[i] != pp) {
+            lv_obj_add_flag(menu_entry(i), LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        lv_obj_clear_flag(menu_entry(i), LV_OBJ_FLAG_HIDDEN);
+        main_menu_show(true);
+        menu_select(i);
+    }
+    app_state_push(APP_STATE_SUBMENU);
+    submenu_enter();
+}
+
 static void main_menu_create_entry(lv_obj_t *menu, lv_obj_t *section, page_pack_t *pp) {
     LOGD("creating main menu entry %s", pp->name);
 

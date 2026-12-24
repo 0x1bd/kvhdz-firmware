@@ -8,6 +8,7 @@ extern "C" {
 
 extern page_pack_t pp_osd;
 void page_osd_update_ui_elements();
+void page_osd_move_elements();
 
 #ifdef __cplusplus
 }

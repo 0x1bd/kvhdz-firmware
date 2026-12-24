@@ -43,6 +43,7 @@ SDL_mutex *global_sdl_mutex;
 #include "driver/rtc.h"
 #include "driver/screen.h"
 #include "driver/tp2825.h"
+#include "ui/menu_view.h"
 #include "ui/page_power.h"
 #include "ui/page_scannow.h"
 #include "ui/page_source.h"
@@ -56,6 +57,7 @@ SDL_mutex *global_sdl_mutex;
 
 int gif_cnt = 0;
 
+#ifndef HDZBOXPRO
 static void *thread_autoscan(void *ptr) {
     for (;;) {
         pthread_mutex_lock(&lvgl_mutex);
@@ -77,6 +79,7 @@ a_exit:
     pthread_exit(NULL);
     return NULL;
 }
+#endif
 
 void start_running(void) {
     int source;
@@ -89,9 +92,13 @@ void start_running(void) {
         g_source_info.source = SOURCE_HDZERO;
         // go autoscan only if no dial up/down during initialization
         if ((g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_ON) && (g_init_done == 0)) {
+#ifdef HDZBOXPRO
+            menu_autoscan();
+#else
             pthread_t pid;
             g_autoscan_exit = false;
             pthread_create(&pid, NULL, thread_autoscan, NULL);
+#endif
         } else if (g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_LAST) {
             app_state_push(APP_STATE_VIDEO);
             app_switch_to_hdzero(true);
@@ -189,7 +196,10 @@ int main(int argc, char *argv[]) {
     lvgl_init();
     main_menu_init();
     statusbar_init();
-    lv_timer_handler();
+    if (menu_is_open())
+        menu_frame();
+    else
+        lv_timer_handler();
 
     // 5. Prepare Display
     screen.start_up();
@@ -228,10 +238,16 @@ int main(int argc, char *argv[]) {
         ims_update();
         ui_osd_element_pos_update();
         ht_detect_motion();
-        lv_timer_handler();
+        if (menu_is_open()) {
+            menu_frame();
+        } else {
+            menu_release();
+            lv_timer_handler();
+        }
         source_status_timer();
+        const int wait = menu_owns_screen() ? menu_frame_wait_us() : 5000;
         pthread_mutex_unlock(&lvgl_mutex);
-        usleep(5000);
+        usleep(wait);
         gif_cnt++;
     }
     return 0;

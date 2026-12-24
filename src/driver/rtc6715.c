@@ -94,7 +94,7 @@ static void rtc6715_set_ch(int ch) {
     AV_Hold_Reset();
 #endif
 
-    LOGI("Set_RTC6715: %d", (uint16_t)ch);
+    LOGD("Set_RTC6715: %d", (uint16_t)ch);
 }
 
 int rtc6715_get_rssi() {

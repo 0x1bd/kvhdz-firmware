@@ -22,6 +22,8 @@ typedef struct fbdev {
     char dev[20];
 } FBDEV, *PFBDEV;
 
+#define FBIO_CACHE_SYNC 0x4630
+
 int fb_clean();
 int fb_open(PFBDEV pFbdev);
 int fb_close(PFBDEV pFbdev);

@@ -591,8 +591,8 @@ void Display_UI_init() {
     I2C_Write(ADDR_FPGA, 0x80, 0x00);
     I2C_Write(ADDR_FPGA, 0x84, 0x11);
 
-    system_exec("dispw -s vdpo 720p60");
-    g_hw_stat.vdpo_tmg = VDPO_TMG_720P60;
+    system_exec("dispw -s vdpo 720p90");
+    g_hw_stat.vdpo_tmg = VDPO_TMG_720P90;
     Display_VO_SWITCH(0);
 
     pclk_phase_set(VIDEO_SOURCE_MENU_UI);

@@ -1,18 +1,6 @@
-// Everything the menu can change, in the order it is shown.
-//
-// To add an option, add one line to a topic:
-//
-//     {SWITCH("With OSD", record.osd, "record", "osd")},
-//     {CHOICE("Bitrate", record.bitrate_scale, "record", "bitrate_scale", "Normal", "1/2", "1/4")},
-//     {NUMBER("Screen", image.oled, "image", "oled", 0, 12, 1), .changed = apply_screen},
-//
-//     name in the menu, field in g_setting, section and key in setting.ini, then the choices
-//
-// Drawing, turning the dial, saving and going back work by themselves. A new
-// field also needs a default and a line in settings_load() (core/settings.c).
-// See menu_item_t for what else a line can have, like .shown and .changed.
-
 #include "ui/menu_items.h"
+
+#ifdef HDZBOXPRO
 
 #include <stdio.h>
 
@@ -31,6 +19,7 @@
 #include "driver/rtc.h"
 #include "driver/screen.h"
 #include "driver/tp2825.h"
+#include "ui/menu_view.h"
 #include "ui/page_analog_rssi.h"
 #include "ui/page_clock.h"
 #include "ui/page_common.h"
@@ -38,6 +27,7 @@
 #include "ui/page_fans.h"
 #include "ui/page_focus_chart.h"
 #include "ui/page_headtracker.h"
+#include "ui/page_imagesettings.h"
 #include "ui/page_input.h"
 #include "ui/page_osd.h"
 #include "ui/page_playback.h"
@@ -63,9 +53,6 @@
 #define PAGE(label, pack)       .name = label, .type = MENU_PAGE, .page = &pack
 #define TOPIC(label, list)      {label, list, COUNT(list)}
 
-///////////////////////////////////////////////////////////////////////////////
-// when an option is listed
-
 static bool is_analog(void) { return g_source_info.source == SOURCE_AV_IN || g_source_info.source == SOURCE_AV_MODULE; }
 static bool is_digital(void) { return !is_analog(); }
 static bool has_sound(void) { return g_setting.record.audio; }
@@ -73,9 +60,6 @@ static bool has_clock_battery(void) { return rtc_has_battery() == 0; }
 static bool fan_is_manual(void) { return !g_setting.fans.auto_mode; }
 static bool cells_are_manual(void) { return g_setting.power.cell_count_mode == SETTING_POWER_CELL_COUNT_MODE_MANUAL; }
 static bool has_esp32(void) { return g_setting.has_all_features; }
-
-///////////////////////////////////////////////////////////////////////////////
-// what a new value does
 
 static void apply_screen(void) { screen.brightness(g_setting.image.oled); }
 static void apply_fan(void) { fans_top_setspeed(g_setting.fans.top_speed); }
@@ -105,13 +89,58 @@ static void save_elrs(void) {
         disable_esp32();
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// numbers with a unit
-
 static void text_volt(char *buf, int len, int value) { snprintf(buf, len, "%.2f V", value / 1000.0); }
 
-///////////////////////////////////////////////////////////////////////////////
-// the menu
+static void text_in_use(char *buf, int len, source_t source, const char *text) {
+    snprintf(buf, len, "%s", g_source_info.source == source ? "In use" : text);
+}
+static void text_analog(char *buf, int len, int value) {
+    text_in_use(buf, len, SOURCE_AV_MODULE, channel2str(0, 0, g_setting.source.analog_channel));
+}
+static void text_hdzero(char *buf, int len, int value) {
+    text_in_use(buf, len, SOURCE_HDZERO, channel2str(1, g_setting.source.hdzero_band, g_setting.scan.channel & 0x7F));
+}
+static void text_av_in(char *buf, int len, int value) {
+    text_in_use(buf, len, SOURCE_AV_IN, g_source_info.av_in_status ? "Signal" : "No signal");
+}
+static void text_hdmi(char *buf, int len, int value) {
+    text_in_use(buf, len, SOURCE_HDMI_IN, g_source_info.hdmi_in_status ? "Signal" : "No signal");
+}
+
+static void use_analog(void) {
+    g_source_info.source = SOURCE_AV_MODULE;
+    menu_show_channels();
+}
+static void use_hdzero(void) {
+    g_source_info.source = SOURCE_HDZERO;
+    menu_show_channels();
+}
+static void use_av_in(void) {
+    g_source_info.source = SOURCE_AV_IN;
+    menu_show_channels();
+    menu_fly();
+}
+static void use_hdmi(void) {
+    if (!g_source_info.hdmi_in_status)
+        return;
+    g_source_info.source = SOURCE_HDMI_IN;
+    menu_show_channels();
+    menu_fly();
+}
+
+static void save_band(void) {
+    if ((g_setting.scan.channel & 0x7F) <= HDZERO_CHANNEL_NUM)
+        return;
+    g_setting.scan.channel = 1;
+    ini_putl("scan", "channel", g_setting.scan.channel, SETTING_INI);
+}
+
+static const menu_item_t source[] = {
+    {ACTION("Analog", use_analog), .text = text_analog},
+    {ACTION("HDZero", use_hdzero), .text = text_hdzero},
+    {ACTION("HDMI in", use_hdmi), .text = text_hdmi},
+    {ACTION("AV in", use_av_in), .text = text_av_in},
+};
 
 static const menu_item_t picture[] = {
     {CHOICE("Filter", image_analog.filter, "image_analog", "filter", "Normal", "Soft", "Sharp", "Range", "Stock"), .shown = is_analog},
@@ -123,7 +152,8 @@ static const menu_item_t picture[] = {
     {NUMBER("Contrast", image.contrast, "image", "contrast", 0, 47, 1), .shown = is_digital},
     {NUMBER("Color", image.saturation, "image", "saturation", 0, 47, 1), .shown = is_digital},
     {CHOICE("Bandwidth", source.hdzero_bw, "source", "hdzero_bw", "Wide", "Narrow"), .shown = is_digital},
-    {CHOICE("Band", source.hdzero_band, "source", "hdzero_band", "Raceband", "Lowband"), .shown = is_digital, .changed = page_scannow_set_channel_label},
+    {CHOICE("Band", source.hdzero_band, "source", "hdzero_band", "Raceband", "Lowband"), .shown = is_digital, .changed = page_scannow_set_channel_label, .saved = save_band},
+    {PAGE("With live video", pp_imagesettings)},
 };
 
 static const menu_item_t recording[] = {
@@ -157,7 +187,7 @@ static const menu_item_t osd[] = {
     {CHOICE("Shape", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9"), .changed = osd_update_element_positions},
     {CHOICE("Orbit", osd.orbit, "osd", "orbit", "Off", "Little", "Much"), .changed = apply_orbit},
     {CHOICE("Voltage", power.osd_display_mode, "power", "osd_display_mode", "Battery", "One cell")},
-    {PAGE("Move things", pp_osd)},
+    {ACTION("Move things", page_osd_move_elements)},
 };
 
 static const menu_item_t battery[] = {
@@ -169,20 +199,19 @@ static const menu_item_t battery[] = {
 };
 
 static const menu_item_t system_items[] = {
-    {CHOICE("Scan at start", autoscan.status, "autoscan", "status", "On", "Last channel", "Off")},
+    {CHOICE("Auto scan", autoscan.status, "autoscan", "status", "On", "Last channel", "Off")},
     {CHOICE("Start with", autoscan.source, "autoscan", "source", "Last", "HDZero", "Analog", "AV in", "HDMI in")},
     {PAGE("Clock", pp_clock)},
     {SWITCH("ELRS", elrs.enable, "elrs", "enable"), .shown = has_esp32, .saved = save_elrs},
     {PAGE("ELRS setup", pp_elrs), .shown = has_esp32},
     {PAGE("WiFi", pp_wifi), .shown = has_esp32},
-#if defined(HDZBOXPRO) || defined(HDZGOGGLE2)
     {PAGE("Analog signal", pp_analog_rssi)},
-#endif
     {PAGE("Firmware", pp_version)},
     {ACTION("Sleep", go_sleep)},
 };
 
 const menu_topic_t menu_topics[] = {
+    TOPIC("Source", source),
     TOPIC("Picture", picture),
     TOPIC("Recording", recording),
     TOPIC("Videos", videos),
@@ -192,9 +221,6 @@ const menu_topic_t menu_topics[] = {
     TOPIC("System", system_items),
 };
 const int menu_topic_count = COUNT(menu_topics);
-
-///////////////////////////////////////////////////////////////////////////////
-// works for every line above
 
 bool menu_item_shown(const menu_item_t *item) {
     return !item->shown || item->shown();
@@ -268,12 +294,14 @@ int menu_item_turn(const menu_item_t *item, int steps) {
 }
 
 void menu_item_text(const menu_item_t *item, int value, char *buf, int len) {
-    if (item->type == MENU_CHOICE)
+    if (item->text)
+        item->text(buf, len, value);
+    else if (item->type == MENU_CHOICE)
         snprintf(buf, len, "%s", item->options[within(item, value)]);
     else if (item->type != MENU_NUMBER)
         snprintf(buf, len, "%s", "");
-    else if (item->text)
-        item->text(buf, len, value);
     else
         snprintf(buf, len, "%d", value);
 }
+
+#endif

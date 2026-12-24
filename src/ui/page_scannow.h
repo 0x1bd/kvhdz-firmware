@@ -16,6 +16,7 @@ typedef enum {
 } band_t;
 
 int scan(void);
+void scan_channel(band_t band, uint8_t channel, uint8_t *gain_ret, bool *valid);
 int scan_reinit(void);
 void autoscan_exit(void);
 bool scan_click(void);

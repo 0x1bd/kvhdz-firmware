@@ -1,0 +1,281 @@
+#include "ui/menu_draw.h"
+
+#ifdef HDZBOXPRO
+
+#include <math.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <lvgl/lvgl.h>
+
+#include "ui/menu_font.h"
+#include "ui/ui_porting.h"
+
+#define SW 1280
+#define SH 720
+#define TW 32
+#define TH 24
+#define TX (SW / TW)
+#define TY (SH / TH)
+
+LV_IMG_DECLARE(img_logo);
+
+static uint32_t buf[SW * SH];
+
+typedef enum { NONE,
+               BAR,
+               SLAB,
+               TEXT } kind_t;
+typedef struct {
+    int kind, x, y, w, h;
+    uint32_t color;
+    int alpha, size, fx, base;
+    int fy, fw, fh;
+    char text[40];
+} item_t;
+#define MAX_ITEMS 180
+static item_t items[2][MAX_ITEMS];
+static int cur_list = 0;
+static uint8_t dirty[TY][TX];
+
+static void mark(int x, int y, int w, int h) {
+    int x2 = x + w, y2 = y + h;
+    if (x < 0)
+        x = 0;
+    if (y < 0)
+        y = 0;
+    if (x2 > SW)
+        x2 = SW;
+    if (y2 > SH)
+        y2 = SH;
+    if (x2 <= x || y2 <= y)
+        return;
+    for (int j = y / TH; j <= (y2 - 1) / TH; j++)
+        memset(&dirty[j][x / TW], 1, (x2 - 1) / TW - x / TW + 1);
+}
+
+static inline uint32_t blend(uint32_t bg, uint32_t fg, uint32_t a) {
+    uint32_t rb = ((bg & 0xFF00FF) * (256 - a) + (fg & 0xFF00FF) * a) >> 8;
+    uint32_t gr = ((bg & 0x00FF00) * (256 - a) + (fg & 0x00FF00) * a) >> 8;
+    return 0xFF000000 | (rb & 0xFF00FF) | (gr & 0x00FF00);
+}
+
+uint32_t draw_mix(uint32_t bg, uint32_t fg, float amount) {
+    return blend(bg, fg, (uint32_t)(amount * 256)) & 0xFFFFFF;
+}
+
+static const menu_font_t *font_of(int size) {
+    const menu_font_t *best = &menu_font_sizes[0];
+    for (int i = 0; i < menu_font_size_num; i++)
+        if (abs(menu_font_sizes[i].size - size) < abs(best->size - size))
+            best = &menu_font_sizes[i];
+    return best;
+}
+
+static const menu_glyph_t *glyph_of(const menu_font_t *f, uint8_t c) {
+    const menu_glyph_t *g = &menu_glyphs[f->first];
+    if (f->num == 95)
+        return (c >= 32 && c < 127) ? &g[c - 32] : g;
+    for (int i = 0; i < f->num; i++)
+        if (g[i].ch == c)
+            return &g[i];
+    return NULL;
+}
+
+static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
+    int x1 = LV_MAX(cx, it->x), y1 = LV_MAX(cy, it->y), x2 = LV_MIN(cx2, it->x + it->w), y2 = LV_MIN(cy2, it->y + it->h);
+    if (it->kind == NONE || x1 >= x2 || y1 >= y2)
+        return;
+    const uint32_t c = 0xFF000000 | it->color;
+    if (it->kind == BAR) {
+        const float w = it->fw / 32.f, h = it->fh / 32.f, mx = it->fx / 16.f + w, my = it->fy / 16.f + h, r = fminf(w, h);
+        for (int y = y1; y < y2; y++) {
+            const float dy = fabsf(y + .5f - my) - (h - r);
+            for (int x = x1; x < x2; x++) {
+                const float dx = fabsf(x + .5f - mx) - (w - r);
+                const float d = (dx > 0 && dy > 0 ? sqrtf(dx * dx + dy * dy) : fmaxf(dx, dy)) - r, a = .5f - d;
+                if (a <= 0)
+                    continue;
+                buf[y * SW + x] = a >= 1 ? c : blend(buf[y * SW + x], c, (uint32_t)(a * 256));
+            }
+        }
+    } else if (it->kind == SLAB) {
+        static const float ey[4] = {0, 52, 56, 112}, ex[4] = {34, 14, 44, 0};
+        for (int y = y1; y < y2; y++) {
+            float e[2];
+            for (int k = 0; k < 2; k++) {
+                float v = y - it->y + k;
+                int s = v < 52 ? 0 : v < 56 ? 1
+                                            : 2;
+                e[k] = it->fx / 16.f + ex[s] + (ex[s + 1] - ex[s]) * (v - ey[s]) / (ey[s + 1] - ey[s]);
+            }
+            float lo = fminf(e[0], e[1]), hi = fmaxf(e[0], e[1]) + 1;
+            uint32_t *row = &buf[y * SW];
+            for (int x = LV_MAX(x1, (int)lo); x < x2 && x <= (int)hi; x++) {
+                float a = (x + 1 - lo) / (hi - lo);
+                if (a > 0)
+                    row[x] = blend(row[x], c, a >= 1 ? 256 : (uint32_t)(a * 256));
+            }
+            for (int x = LV_MAX(x1, (int)hi + 1); x < x2; x++)
+                row[x] = c;
+        }
+    } else {
+        const menu_font_t *f = font_of(it->size);
+        int pen = it->x * 16;
+        for (const char *t = it->text; *t; t++) {
+            const menu_glyph_t *g = glyph_of(f, *t);
+            if (!g)
+                continue;
+            int gx = (pen >> 4) + g->x, gy = it->base + g->y, stride = (g->w + 1) / 2;
+            pen += g->advance;
+            int a1 = LV_MAX(x1, gx), a2 = LV_MIN(x2, gx + g->w), b1 = LV_MAX(y1, gy), b2 = LV_MIN(y2, gy + g->h);
+            for (int y = b1; y < b2; y++) {
+                const uint8_t *src = &menu_font_data[g->offset + (y - gy) * stride];
+                uint32_t *row = &buf[y * SW];
+                for (int x = a1; x < a2; x++) {
+                    int i = x - gx, v = (i & 1) ? src[i >> 1] & 15 : src[i >> 1] >> 4;
+                    if (!v)
+                        continue;
+                    int a = v * it->alpha / 15;
+                    row[x] = a >= 256 ? c : blend(row[x], c, a);
+                }
+            }
+        }
+    }
+}
+
+static int slot;
+static item_t *put(int kind, int x, int y, int w, int h, uint32_t color) {
+    static item_t dummy;
+    item_t *i = slot < MAX_ITEMS ? &items[cur_list][slot++] : &dummy;
+    memset(i, 0, sizeof(*i));
+    i->kind = kind, i->x = x, i->y = y, i->w = w, i->h = h, i->color = color, i->alpha = 256;
+    return i;
+}
+void draw_slot(int s) {
+    while (slot < s)
+        put(NONE, 0, 0, 0, 0, 0);
+}
+static int text_width(const menu_font_t *f, const char *t) {
+    int w = 0;
+    for (; *t; t++) {
+        const menu_glyph_t *g = glyph_of(f, *t);
+        if (g)
+            w += g->advance;
+    }
+    return w / 16 + 1;
+}
+
+int draw_text_width(const char *t, int size) {
+    return text_width(font_of(size), t);
+}
+
+void draw_text(float x, float y, float size, uint32_t color, bool right, float alpha, const char *fmt, ...) {
+    char t[40];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(t, sizeof(t), fmt, ap);
+    va_end(ap);
+    const menu_font_t *f = font_of((int)(size + .5f));
+    int w = text_width(f, t);
+    int xi = (int)lroundf(right ? x - w : x), yi = (int)lroundf(y);
+    item_t *i = put(alpha <= .02f ? NONE : TEXT, xi, yi - f->size, w + 2, f->size + f->size / 3, color);
+    i->size = f->size, i->base = yi, i->alpha = (int)(LV_CLAMP(0, alpha, 1) * 256);
+    snprintf(i->text, sizeof(i->text), "%s", t);
+}
+void draw_bar(float mid, float top, float bottom, float w, uint32_t c) {
+    const float x = mid - w / 2;
+    const int x1 = (int)floorf(x) - 1, y1 = (int)floorf(top) - 1;
+    item_t *i = put(bottom - top < 1 ? NONE : BAR, x1, y1, (int)ceilf(x + w) + 1 - x1, (int)ceilf(bottom) + 1 - y1, c);
+    i->fx = (int)lroundf(x * 16), i->fy = (int)lroundf(top * 16), i->fw = (int)lroundf(w * 16), i->fh = (int)lroundf((bottom - top) * 16);
+}
+
+void draw_slab(float x, int y) {
+    item_t *i = put(SLAB, (int)x - 1, y, SW - (int)x + 1, DRAW_SLAB_H, DRAW_RED);
+    i->fx = (int)(x * 16);
+}
+
+void draw_commit(bool all) {
+    item_t *n = items[cur_list], *o = items[!cur_list];
+    draw_slot(MAX_ITEMS);
+    memset(dirty, all, sizeof(dirty));
+    for (int i = 0; i < MAX_ITEMS && !all; i++) {
+        if (!memcmp(&n[i], &o[i], sizeof(item_t)))
+            continue;
+        if (n[i].kind == SLAB && o[i].kind == SLAB && n[i].y == o[i].y) {
+            int a = LV_MIN(n[i].x, o[i].x), b = LV_MAX(n[i].x, o[i].x);
+            mark(a, n[i].y, b - a + 50, n[i].h);
+            continue;
+        }
+        if (n[i].kind)
+            mark(n[i].x, n[i].y, n[i].w, n[i].h);
+        if (o[i].kind)
+            mark(o[i].x, o[i].y, o[i].w, o[i].h);
+    }
+    int first = SH, last = 0;
+    for (int j = 0; j < TY; j++)
+        for (int i = 0; i < TX; i++) {
+            if (!dirty[j][i])
+                continue;
+            int i2 = i, j2 = j;
+            while (i2 < TX && dirty[j][i2])
+                i2++;
+            for (j2 = j + 1; j2 < TY; j2++)
+                if (memchr(&dirty[j2][i], 0, i2 - i))
+                    break;
+            for (int k = j; k < j2; k++)
+                memset(&dirty[k][i], 0, i2 - i);
+            int x1 = i * TW, x2 = i2 * TW, y1 = j * TH, y2 = j2 * TH;
+            for (int y = y1; y < y2; y++)
+                for (uint32_t *p = &buf[y * SW + x1], *e = p + x2 - x1; p < e; p++)
+                    *p = 0xFF000000;
+            for (int k = 0; k < MAX_ITEMS; k++)
+                draw_item(&n[k], x1, y1, x2, y2);
+            for (int y = LV_MAX(y1, 16); y < LV_MIN(y2, 64); y++)
+                for (int x = LV_MAX(x1, 24); x < LV_MIN(x2, 24 + 176); x++) {
+                    const uint8_t *p = &img_logo.data[((y - 16) * 176 + x - 24) * 4];
+                    if (p[0] > 19 || p[1] > 19 || p[2] > 19)
+                        buf[y * SW + x] = 0xFF000000 | p[2] << 16 | p[1] << 8 | p[0];
+                }
+            ui_flush(buf, x1, y1, x2 - x1, y2 - y1);
+            first = LV_MIN(first, y1), last = LV_MAX(last, y2);
+        }
+    if (last > first)
+        ui_flush_end(first, last);
+    cur_list = !cur_list;
+    slot = 0;
+}
+
+void draw_split(float q) {
+    static const float ly[4] = {0, 384, 420, 720}, lx[4] = {717, 462, 633, 575}, ry[4] = {0, 288, 312, 720}, rx[4] = {712, 652, 832, 582};
+    const int sh = (int)(q * 900);
+    static uint32_t o[SW];
+    int a = 0, b = 0;
+    for (int y = 0; y < SH; y++) {
+        while (y >= ly[a + 1])
+            a++;
+        while (y >= ry[b + 1])
+            b++;
+        int l = (int)(lx[a] + (lx[a + 1] - lx[a]) * (y - ly[a]) / (ly[a + 1] - ly[a])), r = (int)(rx[b] + (rx[b + 1] - rx[b]) * (y - ry[b]) / (ry[b + 1] - ry[b]));
+        int le = LV_MAX(0, l - sh), rs = LV_MIN(SW, r + sh);
+
+        if (rs < le)
+            rs = le;
+        memcpy(o, &buf[y * SW + l - le], le * 4);
+        for (int x = le; x < rs; x++)
+            o[x] = 0xFF000000;
+        if (rs < SW)
+            memcpy(o + rs, &buf[y * SW + rs - LV_MIN(sh, rs)], (SW - rs) * 4);
+        for (int x = LV_MAX(0, le - 10); x < le; x++)
+            o[x] = 0xFF000000 | DRAW_LIGHT;
+        for (int x = rs; x < LV_MIN(SW, rs + 10); x++)
+            o[x] = 0xFF000000 | DRAW_RED;
+        ui_flush_row(o, y);
+    }
+    ui_flush_end(0, SH);
+}
+
+#endif
