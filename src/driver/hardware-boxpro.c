@@ -718,7 +718,9 @@ void Source_AV(bool is_av_in) {
     pthread_mutex_unlock(&hardware_mutex);
 }
 
-#define AV_DET_SWITCH_CNT 1
+#define AV_DET_SWITCH_CNT      5  // readings before switching between ntsc and pal
+#define AV_DET_SWITCH_HOLD_CNT 20 // same, once the camera has been locked
+#define AV_DET_RELEASE_CNT     30 // readings without any sync before the camera is forgotten
 #define AV_DET_LOCK_CNT   10
 #define AV_DET_DROP_CNT   5
 int AV_in_detect() // return = 1: vtmg to V536 changed
@@ -726,6 +728,8 @@ int AV_in_detect() // return = 1: vtmg to V536 changed
     static int det_last = -1;
     static int det_cnt = 0, det2_cnt = 0;
     static int orbit_cnt = 0;
+    static int unlocked_cnt = 0;
+    static bool hold = false;
     int rdat, det;
     int ret = 0;
 
@@ -751,19 +755,36 @@ int AV_in_detect() // return = 1: vtmg to V536 changed
         }
 
         det_cnt = 0;
+        if (hold) {
+            hold = false;
+            TP2825_Set_Hold(false, false);
+        }
     } else if (g_hw_stat.source_mode == SOURCE_MODE_AV) {
         rdat = I2C_Read(ADDR_TP2825, 0x01);
+
+        // Only forget the camera when there has been no trace of a sync for a while
+        unlocked_cnt = (rdat & 0x40) ? 0 : unlocked_cnt + 1;
+        if (hold && unlocked_cnt >= AV_DET_RELEASE_CNT) {
+            hold = false;
+            TP2825_Set_Hold(false, false);
+        }
+
+        // Static must not make us believe that the camera changed mid flight
+        const int switch_cnt = hold ? AV_DET_SWITCH_HOLD_CNT : AV_DET_SWITCH_CNT;
 
         det = ((rdat & 0xC9) == (g_hw_stat.av_pal_w ? 0x48 : 0x49)) ? 1 : 0;
 
         if (det_last != det) {
             det_last = det;
             det_cnt = 0;
-        } else if (det_cnt < AV_DET_SWITCH_CNT) {
+        } else if (det_cnt < switch_cnt) {
             det_cnt++;
         }
 
-        if (det && det_cnt == AV_DET_SWITCH_CNT) {
+        if (det && det_cnt >= switch_cnt) {
+            det_cnt = 0;
+            hold = false;
+            TP2825_Set_Hold(false, false);
             g_hw_stat.av_pal_w = g_hw_stat.av_pal_w ? 0 : 1;
             g_hw_stat.av_valid[g_hw_stat.is_av_in] = 0;
 
@@ -823,6 +844,13 @@ int AV_in_detect() // return = 1: vtmg to V536 changed
                 } else
                     det2_cnt = 0;
                 break;
+            }
+
+            if (g_hw_stat.av_valid[g_hw_stat.is_av_in] == 2) {
+                if (!hold) {
+                    hold = true;
+                    TP2825_Set_Hold(true, g_hw_stat.av_pal_w);
+                }
             }
 
             if (g_hw_stat.av_valid[g_hw_stat.is_av_in] == 2 && g_setting.osd.orbit > 0) {

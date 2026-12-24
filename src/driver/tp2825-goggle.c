@@ -272,6 +272,8 @@ void TP2825_Set_Clamp(int idx) {
     }
 }
 
+void TP2825_Set_Filter(uint8_t filter) {}
+void TP2825_Set_Hold(bool hold, bool is_pal) {}
 void TP2825_Set_Pclk(uint8_t inv) {
     if (inv) {
         I2C_Write(ADDR_TP2825, 0x4E, 0x37);

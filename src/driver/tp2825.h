@@ -8,6 +8,17 @@ extern "C" {
 
 #include "ui/page_common.h"
 
+typedef enum {
+    TP2825_FILTER_NORMAL = 0,
+    TP2825_FILTER_SOFT,
+    TP2825_FILTER_SHARP,
+    TP2825_FILTER_RANGE,
+    TP2825_FILTER_STOCK, // chip defaults, no roll protection
+    TP2825_FILTER_COUNT
+} tp2825_filter_t;
+
+void TP2825_Set_Filter(uint8_t filter);
+void TP2825_Set_Hold(bool hold, bool is_pal);
 void TP2825_orbit(int orbit_setting);
 void TP2825_close();
 void TP2825_open();
