@@ -151,9 +151,14 @@ function untar_file()
 		mkdir ${TMP_DIR}
 	fi
 
-	tar xf ${FILE_TARGET} -C ${TMP_DIR} 2>&1 > /dev/null
+	tar xf ${FILE_TARGET} -C ${TMP_DIR} > /dev/null || return 1
 	mv ${WILDCARD_RX_BIN} ${TMP_RX_BIN}
 	mv ${WILDCARD_VA_BIN} ${TMP_VA_BIN}
+	mv ${TMP_DIR}/hdzgoggle_app_ota*.tar ${TMP_DIR}/hdzgoggle_app_ota.tar
+
+	# everything must be there and readable before any flash is erased
+	[ -s ${TMP_RX_BIN} ] && [ -s ${TMP_VA_BIN} ] && \
+		tar tf ${TMP_DIR}/hdzgoggle_app_ota.tar > /dev/null
 }
  
 
@@ -198,8 +203,10 @@ if [ ! -z "$HDZ_BIN" ]; then
 	echo "Flashing $HDZ_BIN"
 	echo "0" > /tmp/progress_goggle
 	echo "0"
-	untar_file "$HDZ_BIN"
-	mv ${TMP_DIR}/hdzgoggle_app_ota*.tar ${TMP_DIR}/hdzgoggle_app_ota.tar
+	if ! untar_file "$HDZ_BIN"; then
+		echo "firmware file is damaged or not for this goggle, nothing flashed"
+		exit 1
+	fi
 	cp -f /mnt/app/setting.ini /mnt/UDISK/
 	#disable it66021
 	i2cset -y 3 0x49 0x10 0xff
