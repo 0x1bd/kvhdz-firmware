@@ -83,6 +83,9 @@ static lv_obj_t *page_imagesettings_create(lv_obj_t *parent, panel_arr_t *arr) {
 
 void set_slider_value() {
     char buf[32];
+    uint8_t brightness, saturation, contrast;
+
+    ims_get_video(&brightness, &saturation, &contrast);
     //	LOGI("set_slider_value %d %d %d %d.",g_setting.image.oled,g_setting.image.brightness,
     //											 g_setting.image.saturation,g_setting.image.contrast);
 
@@ -90,17 +93,17 @@ void set_slider_value() {
     lv_label_set_text(slider_group.label, buf);
     lv_slider_set_value(slider_group.slider, g_setting.image.oled, LV_ANIM_OFF);
 
-    snprintf(buf, sizeof(buf), "%d", g_setting.image.brightness);
+    snprintf(buf, sizeof(buf), "%d", brightness);
     lv_label_set_text(slider_group1.label, buf);
-    lv_slider_set_value(slider_group1.slider, g_setting.image.brightness, LV_ANIM_OFF);
+    lv_slider_set_value(slider_group1.slider, brightness, LV_ANIM_OFF);
 
-    snprintf(buf, sizeof(buf), "%d", g_setting.image.saturation);
+    snprintf(buf, sizeof(buf), "%d", saturation);
     lv_label_set_text(slider_group2.label, buf);
-    lv_slider_set_value(slider_group2.slider, g_setting.image.saturation, LV_ANIM_OFF);
+    lv_slider_set_value(slider_group2.slider, saturation, LV_ANIM_OFF);
 
-    snprintf(buf, sizeof(buf), "%d", g_setting.image.contrast);
+    snprintf(buf, sizeof(buf), "%d", contrast);
     lv_label_set_text(slider_group3.label, buf);
-    lv_slider_set_value(slider_group3.slider, g_setting.image.contrast, LV_ANIM_OFF);
+    lv_slider_set_value(slider_group3.slider, contrast, LV_ANIM_OFF);
 
     if (g_setting.image.auto_off == 4)
         strcpy(buf, _lang("Never"));

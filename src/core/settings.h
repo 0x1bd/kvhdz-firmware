@@ -114,6 +114,13 @@ typedef struct {
 } setting_image_t;
 
 typedef struct {
+    uint8_t brightness;
+    uint8_t saturation;
+    uint8_t contrast;
+    uint8_t filter; // tp2825_filter_t
+} setting_image_analog_t;
+
+typedef struct {
     bool enable;
     int max_angle;
     int32_t acc_x;
@@ -297,6 +304,7 @@ typedef struct {
     setting_sources_t source;
     setting_record_t record;
     setting_image_t image;
+    setting_image_analog_t image_analog;
     setting_head_tracker_t ht;
     setting_elrs_t elrs;
     wifi_t wifi;

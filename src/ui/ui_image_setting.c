@@ -11,8 +11,10 @@
 #include "core/osd.h"
 #include "driver/hardware.h"
 #include "driver/screen.h"
+#include "driver/tp2825.h"
 #include "lang/language.h"
 #include "ui/page_common.h"
+#include "ui/page_imagesettings.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // locals
@@ -27,75 +29,91 @@ bool g_bShowIMS = false;
 
 ///////////////////////////////////////////////////////////////////////////////
 //
-static void ims_page_init(uint8_t *val) {
-    int16_t x = 30;
-    int16_t y = 15;
+static bool ims_is_analog = false;
+
+static bool ims_has_filter() {
+#if defined(HDZBOXPRO)
+    return ims_is_analog;
+#else
+    return false;
+#endif
+}
+
+static bool ims_item_is_listed(uint8_t index) {
+    return index != IMS_FILTER || ims_has_filter();
+}
+
+static void ims_item_init(uint8_t index, int row, const char *title, int max, int value) {
+    ims_slider_t *item = &ims_page.items[index];
+
+    item->x = 30;
+    item->y = 15 + 25 * row;
+    item->type = max > 0;
+    snprintf(item->title, sizeof(item->title), "%s", title);
+    item->range[0] = 0;
+    item->range[1] = max;
+    item->value = value;
+    item->state = index == IMS_PANEL;
+}
+
+static void ims_page_init() {
     char buf[64];
+    uint8_t brightness, saturation, contrast;
+    const int last_row = ims_has_filter() ? 6 : 5;
 
-    ims_page.items[0].x = x;
-    ims_page.items[0].y = y;
-    ims_page.items[0].type = 1;
+    ims_get_video(&brightness, &saturation, &contrast);
+
     snprintf(buf, sizeof(buf), "%s:", _lang("Panel"));
-    strcpy(ims_page.items[0].title, buf);
-    ims_page.items[0].range[0] = 0;
-    ims_page.items[0].range[1] = 12;
-    ims_page.items[0].value = val[0];
-    ims_page.items[0].state = 1;
-    ims_page.selection = 0;
-
-    ims_page.items[1].x = x;
-    ims_page.items[1].y = y + 25;
-    ims_page.items[1].type = 1;
+    ims_item_init(IMS_PANEL, 0, buf, 12, g_setting.image.oled);
     snprintf(buf, sizeof(buf), "%s:", _lang("Brightness"));
-    strcpy(ims_page.items[1].title, buf);
-    ims_page.items[1].range[0] = 0;
-    ims_page.items[1].range[1] = 78;
-    ims_page.items[1].value = val[1];
-    ims_page.items[1].state = 0;
-
-    ims_page.items[2].x = x;
-    ims_page.items[2].y = y + 50;
-    ims_page.items[2].type = 1;
+    ims_item_init(IMS_BRIGHTNESS, 1, buf, 78, brightness);
     snprintf(buf, sizeof(buf), "%s:", _lang("Saturation"));
-    strcpy(ims_page.items[2].title, buf);
-    ims_page.items[2].range[0] = 0;
-    ims_page.items[2].range[1] = 47;
-    ims_page.items[2].value = val[2];
-    ims_page.items[2].state = 0;
-
-    ims_page.items[3].x = x;
-    ims_page.items[3].y = y + 75;
-    ims_page.items[3].type = 1;
+    ims_item_init(IMS_SATURATION, 2, buf, 47, saturation);
     snprintf(buf, sizeof(buf), "%s:", _lang("Contrast"));
-    strcpy(ims_page.items[3].title, buf);
-    ims_page.items[3].range[0] = 0;
-    ims_page.items[3].range[1] = 47;
-    ims_page.items[3].value = val[3];
-    ims_page.items[3].state = 0;
-
-    ims_page.items[4].x = x;
-    ims_page.items[4].y = y + 100;
-    ims_page.items[4].type = 1;
+    ims_item_init(IMS_CONTRAST, 3, buf, 47, contrast);
     snprintf(buf, sizeof(buf), "Panel %s:", _lang("Auto Off"));
-    strcpy(ims_page.items[4].title, buf);
-    ims_page.items[4].range[0] = 0;
-    ims_page.items[4].range[1] = 4;
-    ims_page.items[4].value = val[4];
-    ims_page.items[4].state = 0;
-
-    ims_page.items[5].x = x;
-    ims_page.items[5].y = y + 125;
-    ims_page.items[5].type = 0;
+    ims_item_init(IMS_AUTO_OFF, 4, buf, 4, g_setting.image.auto_off);
+    snprintf(buf, sizeof(buf), "%s:", _lang("Filter"));
+    ims_item_init(IMS_FILTER, 5, buf, TP2825_FILTER_COUNT - 1, g_setting.image_analog.filter);
     snprintf(buf, sizeof(buf), "< %s", _lang("Back"));
-    strcpy(ims_page.items[5].title, buf);
-    ims_page.items[5].state = 0;
+    ims_item_init(IMS_BACK, last_row, buf, 0, 0);
+    ims_item_init(IMS_RESET, last_row, _lang("Reset All"), 0, 0);
+    ims_page.items[IMS_RESET].x += 200;
 
-    ims_page.items[6].x = x + 200;
-    ims_page.items[6].y = y + 125;
-    ims_page.items[6].type = 0;
-    snprintf(buf, sizeof(buf), "%s", _lang("Reset All"));
-    strcpy(ims_page.items[6].title, buf);
-    ims_page.items[6].state = 0;
+    ims_page.selection = IMS_PANEL;
+}
+
+static void ims_apply_video() {
+    uint8_t brightness, saturation, contrast;
+
+    ims_get_video(&brightness, &saturation, &contrast);
+    Set_Brightness(brightness);
+    Set_Saturation(saturation);
+    Set_Contrast(contrast);
+    if (ims_has_filter())
+        TP2825_Set_Filter(g_setting.image_analog.filter);
+}
+
+// brightness, saturation and contrast of the source that is shown
+void ims_get_video(uint8_t *brightness, uint8_t *saturation, uint8_t *contrast) {
+    if (ims_is_analog) {
+        *brightness = g_setting.image_analog.brightness;
+        *saturation = g_setting.image_analog.saturation;
+        *contrast = g_setting.image_analog.contrast;
+    } else {
+        *brightness = g_setting.image.brightness;
+        *saturation = g_setting.image.saturation;
+        *contrast = g_setting.image.contrast;
+    }
+}
+
+void ims_apply_source(bool is_analog) {
+    ims_is_analog = is_analog;
+    ims_state = 0;
+    ims_page_init();
+    screen.brightness(g_setting.image.oled);
+    ims_apply_video();
+    set_slider_value();
 }
 
 static void show_ims_slider(uint8_t index) {
@@ -121,11 +139,17 @@ static void show_ims_slider(uint8_t index) {
     }
 
     switch (index) {
-    case 4: { // auto off
+    case IMS_AUTO_OFF: {
         if (p_slider->value == 4)
             snprintf(buf, sizeof(buf), "%s", _lang("Never"));
         else
             snprintf(buf, sizeof(buf), "%d %s", (p_slider->value << 1) + 1, _lang("min"));
+        break;
+    }
+
+    case IMS_FILTER: {
+        static const char *names[TP2825_FILTER_COUNT] = {"Normal", "Soft", "Sharp", "Range", "Stock"};
+        snprintf(buf, sizeof(buf), "%s", names[p_slider->value]);
         break;
     }
 
@@ -161,19 +185,12 @@ void ims_update() {
 
     // Draw each items
     for (uint8_t i = 0; i < IMS_ITEM_COUNT; i++) {
-        show_ims_slider(i);
+        if (ims_item_is_listed(i))
+            show_ims_slider(i);
     }
 }
 
 void ims_init(void) {
-    uint8_t defs[5];
-
-    defs[0] = g_setting.image.oled;
-    defs[1] = g_setting.image.brightness;
-    defs[2] = g_setting.image.saturation;
-    defs[3] = g_setting.image.contrast;
-    defs[4] = g_setting.image.auto_off;
-
     canvas_ims = lv_canvas_create(lv_scr_act());
     lv_obj_clear_flag(canvas_ims, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -183,33 +200,41 @@ void ims_init(void) {
     lv_draw_line_dsc_init(&line_dsc);
     lv_draw_label_dsc_init(&label_dsc);
     label_dsc.font = UI_MENU_LABEL_FONT;
-    ims_page_init(defs);
     g_bShowIMS = false;
 
-    screen.brightness(defs[0]);
-    Set_Brightness(defs[1]);
-    Set_Saturation(defs[2]);
-    Set_Contrast(defs[3]);
+    ims_apply_source(false);
 }
 
 void ims_save() {
-    g_setting.image.oled = ims_page.items[0].value;
+    const uint8_t brightness = ims_page.items[IMS_BRIGHTNESS].value;
+    const uint8_t saturation = ims_page.items[IMS_SATURATION].value;
+    const uint8_t contrast = ims_page.items[IMS_CONTRAST].value;
+    const char *section = ims_is_analog ? "image_analog" : "image";
+
+    if (ims_is_analog) {
+        g_setting.image_analog.brightness = brightness;
+        g_setting.image_analog.saturation = saturation;
+        g_setting.image_analog.contrast = contrast;
+    } else {
+        g_setting.image.brightness = brightness;
+        g_setting.image.saturation = saturation;
+        g_setting.image.contrast = contrast;
+    }
+    ini_putl(section, "brightness", brightness, SETTING_INI);
+    ini_putl(section, "saturation", saturation, SETTING_INI);
+    ini_putl(section, "contrast", contrast, SETTING_INI);
+
+    if (ims_has_filter()) {
+        g_setting.image_analog.filter = ims_page.items[IMS_FILTER].value;
+        ini_putl("image_analog", "filter", g_setting.image_analog.filter, SETTING_INI);
+    }
+    ims_apply_video();
+
+    g_setting.image.oled = ims_page.items[IMS_PANEL].value;
     ini_putl("image", "oled", g_setting.image.oled, SETTING_INI);
     screen.brightness(g_setting.image.oled);
 
-    g_setting.image.brightness = ims_page.items[1].value;
-    ini_putl("image", "brightness", g_setting.image.brightness, SETTING_INI);
-    Set_Brightness(g_setting.image.brightness);
-
-    g_setting.image.saturation = ims_page.items[2].value;
-    ini_putl("image", "saturation", g_setting.image.saturation, SETTING_INI);
-    Set_Saturation(g_setting.image.saturation);
-
-    g_setting.image.contrast = ims_page.items[3].value;
-    ini_putl("image", "contrast", g_setting.image.contrast, SETTING_INI);
-    Set_Contrast(g_setting.image.contrast);
-
-    g_setting.image.auto_off = ims_page.items[4].value;
+    g_setting.image.auto_off = ims_page.items[IMS_AUTO_OFF].value;
     ini_putl("image", "auto_off", g_setting.image.auto_off, SETTING_INI);
 
     osd_update_element_positions();
@@ -257,33 +282,33 @@ uint8_t ims_key(uint8_t key) {
         switch (key) {
         case DIAL_KEY_UP:
             ims_page.items[ims_page.selection].state = 0;
-            ims_page.selection++;
-            if (ims_page.selection == IMS_ITEM_COUNT)
-                ims_page.selection = 0;
+            do {
+                ims_page.selection = (ims_page.selection + 1) % IMS_ITEM_COUNT;
+            } while (!ims_item_is_listed(ims_page.selection));
             ims_page.items[ims_page.selection].state = 1;
             break;
 
         case DIAL_KEY_DOWN:
             ims_page.items[ims_page.selection].state = 0;
-            if (ims_page.selection == 0)
-                ims_page.selection = IMS_ITEM_COUNT - 1;
-            else
-                ims_page.selection--;
+            do {
+                ims_page.selection = (ims_page.selection + IMS_ITEM_COUNT - 1) % IMS_ITEM_COUNT;
+            } while (!ims_item_is_listed(ims_page.selection));
             ims_page.items[ims_page.selection].state = 1;
             break;
 
         case DIAL_KEY_CLICK:
-            if (ims_page.selection == 5) { //"<Back"
+            if (ims_page.selection == IMS_BACK) {
                 ims_state = 0;
                 g_bShowIMS = false;
                 ims_save();
                 ret = 1;
-            } else if (ims_page.selection == 6) { //"Reset All"
-                ims_page.items[0].value = g_setting_defaults.image.oled;
-                ims_page.items[1].value = g_setting_defaults.image.brightness;
-                ims_page.items[2].value = g_setting_defaults.image.saturation;
-                ims_page.items[3].value = g_setting_defaults.image.contrast;
-                ims_page.items[4].value = g_setting_defaults.image.auto_off;
+            } else if (ims_page.selection == IMS_RESET) {
+                ims_page.items[IMS_PANEL].value = g_setting_defaults.image.oled;
+                ims_page.items[IMS_BRIGHTNESS].value = g_setting_defaults.image.brightness;
+                ims_page.items[IMS_SATURATION].value = g_setting_defaults.image.saturation;
+                ims_page.items[IMS_CONTRAST].value = g_setting_defaults.image.contrast;
+                ims_page.items[IMS_AUTO_OFF].value = g_setting_defaults.image.auto_off;
+                ims_page.items[IMS_FILTER].value = TP2825_FILTER_NORMAL;
                 ims_save();
             } else {
                 ims_page.items[ims_page.selection].state = 2;
@@ -328,25 +353,29 @@ uint8_t ims_key(uint8_t key) {
         }
 
         switch (ims_page.selection) {
-        case 0:
+        case IMS_PANEL:
             screen.brightness(value);
             break;
 
-        case 1:
+        case IMS_BRIGHTNESS:
             Set_Brightness(value);
             break;
 
-        case 2:
+        case IMS_SATURATION:
             Set_Saturation(value);
             break;
 
-        case 3:
+        case IMS_CONTRAST:
             Set_Contrast(value);
             break;
 
-        case 4:
-            g_setting.image.auto_off = ims_page.items[4].value;
+        case IMS_AUTO_OFF:
+            g_setting.image.auto_off = ims_page.items[IMS_AUTO_OFF].value;
             ini_putl("image", "auto_off", g_setting.image.auto_off, SETTING_INI);
+            break;
+
+        case IMS_FILTER:
+            TP2825_Set_Filter(value);
             break;
 
         default:

@@ -10,7 +10,7 @@ extern "C" {
 #include "core/settings.h"
 
 #define IMS_CANVAS_WIDTH  430
-#define IMS_CANVAS_HEIGHT 175
+#define IMS_CANVAS_HEIGHT 200
 #define SLIDER_XSTART     170
 #define SLIDER_XEND       350
 #define SLIDER_WIDTH      5
@@ -21,7 +21,17 @@ extern "C" {
 #define LIGHT_WHITE lv_color_make(254, 254, 254)
 #define LIGHT_GREEN lv_color_make(0, 255, 0)
 
-#define IMS_ITEM_COUNT 7
+typedef enum {
+    IMS_PANEL = 0,
+    IMS_BRIGHTNESS,
+    IMS_SATURATION,
+    IMS_CONTRAST,
+    IMS_AUTO_OFF,
+    IMS_FILTER, // analog only
+    IMS_BACK,
+    IMS_RESET,
+    IMS_ITEM_COUNT
+} ims_item_t;
 
 typedef struct {
     int16_t x; // start pos
@@ -44,6 +54,8 @@ void ims_init(void);
 uint8_t ims_key(uint8_t key);
 void ims_update();
 void ims_save();
+void ims_apply_source(bool is_analog);
+void ims_get_video(uint8_t *brightness, uint8_t *saturation, uint8_t *contrast);
 
 void change_oled_brightness(uint8_t key);
 

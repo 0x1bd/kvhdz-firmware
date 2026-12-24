@@ -10,6 +10,7 @@
 #include "../conf/targets.h"
 
 #include "core/self_test.h"
+#include "driver/tp2825.h"
 #include "lang/language.h"
 #include "ui/page_common.h"
 #include "ui/page_scannow.h"
@@ -439,6 +440,14 @@ void settings_load(void) {
     g_setting.image.saturation = ini_getl("image", "saturation", g_setting_defaults.image.saturation, SETTING_INI);
     g_setting.image.contrast = ini_getl("image", "contrast", g_setting_defaults.image.contrast, SETTING_INI);
     g_setting.image.auto_off = ini_getl("image", "auto_off", g_setting_defaults.image.auto_off, SETTING_INI);
+
+    // analog image, starts out with the values it used to share with hdzero
+    g_setting.image_analog.brightness = ini_getl("image_analog", "brightness", g_setting.image.brightness, SETTING_INI);
+    g_setting.image_analog.saturation = ini_getl("image_analog", "saturation", g_setting.image.saturation, SETTING_INI);
+    g_setting.image_analog.contrast = ini_getl("image_analog", "contrast", g_setting.image.contrast, SETTING_INI);
+    g_setting.image_analog.filter = ini_getl("image_analog", "filter", TP2825_FILTER_NORMAL, SETTING_INI);
+    if (g_setting.image_analog.filter >= TP2825_FILTER_COUNT)
+        g_setting.image_analog.filter = TP2825_FILTER_NORMAL;
 
     // head tracker
     g_setting.ht.enable = settings_get_bool("ht", "enable", g_setting_defaults.ht.enable);
