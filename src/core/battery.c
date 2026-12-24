@@ -7,9 +7,17 @@
 
 sys_battery_t g_battery;
 
+// Full LiHV cell, a standard cell is full at 4200
+#define CELL_FULL_MV 4350
+
 static int battery_detect_type() {
-    int v = read_voltage();
-    return (v * 10 / 1000 / 42 + 1);
+    // Fewest cells that can hold this voltage
+    int cells = (read_voltage() + CELL_FULL_MV - 1) / CELL_FULL_MV;
+    if (cells < CELL_MIN_COUNT)
+        return CELL_MIN_COUNT;
+    if (cells > CELL_MAX_COUNT)
+        return CELL_MAX_COUNT;
+    return cells;
 }
 
 void battery_init() {
@@ -17,8 +25,6 @@ void battery_init() {
     default:
     case SETTING_POWER_CELL_COUNT_MODE_AUTO:
         g_battery.type = battery_detect_type();
-        if (g_battery.type < CELL_MIN_COUNT)
-            g_battery.type = CELL_MIN_COUNT;
         g_setting.power.cell_count = g_battery.type;
         break;
     case SETTING_POWER_CELL_COUNT_MODE_MANUAL:
