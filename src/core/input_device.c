@@ -336,7 +336,7 @@ static void btn_click(void) // short press enter key
     if (!main_menu_is_shown())
         return;
 
-    if (g_scanning)
+    if (scan_click())
         return;
 
     pthread_mutex_lock(&lvgl_mutex);

@@ -18,6 +18,7 @@
 #include "core/msp_displayport.h"
 #include "core/osd.h"
 #include "core/settings.h"
+#include "driver/beep.h"
 #include "driver/dm5680.h"
 #include "driver/dm6302.h"
 #include "driver/fbtools.h"
@@ -29,6 +30,8 @@
 #include "ui/page_common.h"
 #include "ui/ui_main_menu.h"
 #include "ui/ui_style.h"
+
+#define SCAN_DOUBLE_CLICK_MS 600
 
 LV_IMG_DECLARE(img_signal_status);
 LV_IMG_DECLARE(img_signal_status2);
@@ -320,6 +323,8 @@ void scan_channel(band_t band, uint8_t channel, uint8_t *gain_ret, bool *valid) 
     LOGI("Scan band:%d, channel%d: valid:%d, gain:%d", band, channel, *valid, *gain_ret);
 }
 
+static volatile bool scan_abort = false;
+
 int8_t scan_now(void) {
     uint8_t ch, gain;
     bool valid;
@@ -344,6 +349,10 @@ int8_t scan_now(void) {
     lv_timer_handler();
 
     for (ch = 0; ch < HDZERO_CHANNEL_NUM; ch++) {
+        if (scan_abort) {
+            scan_reinit();
+            return -1;
+        }
         scan_channel(g_setting.source.hdzero_band, ch, &gain, &valid);
         if (valid) {
             channel_status_tb[ch].is_valid = 1;
@@ -381,6 +390,7 @@ int scan_reinit(void) {
 }
 
 int scan(void) {
+    scan_abort = false;
     g_scanning = true;
     g_source_info.source = SOURCE_HDZERO;
     int8_t ret = scan_now();
@@ -397,6 +407,30 @@ void autoscan_exit(void) {
         else
             app_state_push(APP_STATE_MAINMENU);
     }
+}
+
+// Enter button while the boot scan is running or waiting for its next round:
+// a double click stops it, single clicks are ignored.
+// Must not take lvgl_mutex, the scan holds it.
+// return: true if the click was handled here
+bool scan_click(void) {
+    static uint32_t last_click = 0;
+
+    // with several channels found, a click selects one of them
+    if (!g_scanning && (g_autoscan_exit || auto_scaned_cnt > 1))
+        return false;
+
+    uint32_t now = lv_tick_get();
+    if (last_click && now - last_click < SCAN_DOUBLE_CLICK_MS) {
+        LOGI("scan stopped by user");
+        g_autoscan_exit = true;
+        scan_abort = true;
+        last_click = 0;
+        beep();
+    } else {
+        last_click = now;
+    }
+    return true;
 }
 
 static void page_scannow_enter() {
