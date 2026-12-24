@@ -109,6 +109,9 @@ void external_analog_module_power();
 
 int HDZERO_detect();
 int AV_in_detect();
+#ifdef HDZBOXPRO
+void AV_Hold_Reset();
+#endif
 int HDMI_in_detect();
 
 int Get_VideoLatancy_status(); // ret: 0=unlocked, 1=locked

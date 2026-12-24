@@ -29,7 +29,8 @@ typedef struct {
 
 // Keep the picture from rolling: ride through more missed hsyncs, count the
 // lines instead of searching for vsync, let go of the vertical lock as late as
-// possible and don't take short noise for a vsync.
+// possible and don't take short noise for a vsync. These would also keep a wrong
+// lock, so they are only used while holding a picture (see TP2825_Set_Hold).
 #define HOLD_HSYNC(count) {0xF0, (count) << 4}
 #define HOLD_VSYNC        {0x39, 0x31}
 
@@ -68,7 +69,10 @@ static void filter_write() {
 
     for (int i = 0; i < FILTER_REG_NUM; i++) {
         const filter_field_t *field = &filter_fields[filter_current][i];
-        uint8_t value = (filter_base[i] & ~field->mask) | field->value;
+        const bool is_sync = filter_regs[i] == 0x26 || filter_regs[i] == 0x28;
+        uint8_t value = filter_base[i];
+        if (!is_sync || free_run)
+            value = (value & ~field->mask) | field->value;
         if (filter_regs[i] == 0x33 && free_run && filter_current != TP2825_FILTER_STOCK)
             value = (value & 0x3F) | (free_run << 6);
         I2C_Write(ADDR_TP2825, filter_regs[i], value);
@@ -83,7 +87,7 @@ void TP2825_Set_Filter(uint8_t filter) {
     LOGI("TP2825 filter: %d", filter_current);
 }
 
-// Keep the field rate of the camera when the signal drops
+// Hold the picture and keep the field rate of the camera when the signal drops
 void TP2825_Set_Hold(bool hold, bool is_pal) {
     pthread_mutex_lock(&filter_mutex);
     free_run = hold ? (is_pal ? 3 : 2) : 0;

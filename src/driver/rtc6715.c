@@ -10,6 +10,7 @@
 #include "../core/defines.h"
 #include "driver/dm5680.h"
 #include "driver/gpio.h"
+#include "driver/hardware.h"
 #include "gpadc.h"
 #include "i2c.h"
 
@@ -89,6 +90,9 @@ static void rtc6715_set_ch(int ch) {
 
     MM_Write(0x00, 0x08);
     MM_Write(0x01, tab[ch]);
+#if defined(HDZBOXPRO)
+    AV_Hold_Reset();
+#endif
 
     LOGI("Set_RTC6715: %d", (uint16_t)ch);
 }
