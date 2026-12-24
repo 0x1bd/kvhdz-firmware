@@ -3,6 +3,8 @@
 #include <math.h>
 #include <stdbool.h>
 
+#define SPRING_TEXT 560, 43 // softer ones move past the target and back
+
 typedef struct {
     float p, v, target, stiffness, damping;
 } spring_t;

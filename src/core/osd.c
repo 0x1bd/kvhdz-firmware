@@ -40,6 +40,7 @@
 #include "ui/page_common.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_lv_font.h"
+#include "ui/menu_tuner.h"
 #include "ui/ui_style.h"
 #include "ui/ui_porting.h"
 
@@ -166,10 +167,6 @@ static lv_obj_t *analog_rssi_bar;
 #define BOX_COLOR     0x010101
 #define BOX_LINE      0
 #define BOX_RADIUS    0
-#define BOX_ACTIVE    DRAW_RED
-#define BOX_OTHER     DRAW_DARK
-#define CELL_W(fhd)   58
-#define CELL_H(fhd)   54
 #else
 #define BOX_FONT(fhd) ((fhd) ? &lv_font_montserrat_26 : UI_PAGE_TEXT_FONT)
 #define BOX_COLOR     0x262626
@@ -508,6 +505,32 @@ uint16_t analog_channel_freq(uint8_t channel) {
 
 ///////////////////////////////////////////////////////////////////////////////
 // Analog band and channel selection
+#ifdef HDZBOXPRO
+typedef struct {
+    lv_obj_t *box;
+} osd_tuner_t;
+
+static osd_tuner_t osd_tuner[2];
+static uint32_t osd_tuner_pixels[MENU_TUNER_W * MENU_TUNER_H];
+static const lv_img_dsc_t osd_tuner_picture = {
+    .header = {.cf = LV_IMG_CF_TRUE_COLOR, .w = MENU_TUNER_W, .h = MENU_TUNER_H},
+    .data_size = sizeof(osd_tuner_pixels),
+    .data = (const uint8_t *)osd_tuner_pixels,
+};
+
+static void osd_tuner_create(uint8_t fhd) {
+    lv_obj_t *box = lv_img_create(scr_osd[fhd]);
+    lv_img_set_src(box, &osd_tuner_picture);
+    lv_obj_align(box, LV_ALIGN_TOP_MID, 0, fhd ? 90 : 60);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+    osd_tuner[fhd].box = box;
+}
+
+static void osd_tuner_draw(osd_tuner_t *t, const tune_analog_t *cur) {
+    menu_tuner_draw(osd_tuner_pixels, cur->channel, analog_channel_freq(cur->channel), cur->is_band_step);
+    lv_obj_invalidate(t->box);
+}
+#else
 typedef struct {
     lv_obj_t *box;
     lv_obj_t *title;
@@ -570,6 +593,13 @@ static void osd_tuner_set_row(lv_obj_t **cells, int count, int selected, bool is
     }
 }
 
+static void osd_tuner_draw(osd_tuner_t *t, const tune_analog_t *cur) {
+    lv_label_set_text_fmt(t->title, "%s   %d MHz", channel2str(0, 0, cur->channel), analog_channel_freq(cur->channel));
+    osd_tuner_set_row(t->band, TUNE_ANALOG_BAND_NUM, (cur->channel - 1) / TUNE_ANALOG_BAND_CH, cur->is_band_step);
+    osd_tuner_set_row(t->channel, TUNE_ANALOG_BAND_CH, (cur->channel - 1) % TUNE_ANALOG_BAND_CH, !cur->is_band_step);
+}
+#endif
+
 static void osd_tuner_update() {
     static tune_analog_t last = {0};
     static int last_fhd = -1; // -1 = hidden
@@ -589,9 +619,7 @@ static void osd_tuner_update() {
         return;
 
     osd_tuner_t *t = &osd_tuner[is_fhd];
-    lv_label_set_text_fmt(t->title, "%s   %d MHz", channel2str(0, 0, cur.channel), analog_channel_freq(cur.channel));
-    osd_tuner_set_row(t->band, TUNE_ANALOG_BAND_NUM, (cur.channel - 1) / TUNE_ANALOG_BAND_CH, cur.is_band_step);
-    osd_tuner_set_row(t->channel, TUNE_ANALOG_BAND_CH, (cur.channel - 1) % TUNE_ANALOG_BAND_CH, !cur.is_band_step);
+    osd_tuner_draw(t, &cur);
     lv_obj_add_flag(osd_tuner[!is_fhd].box, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(t->box, LV_OBJ_FLAG_HIDDEN);
     last = cur;

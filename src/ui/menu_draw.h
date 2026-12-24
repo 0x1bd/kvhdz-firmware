@@ -28,6 +28,7 @@ void draw_box(int x, int y, int w, int h, uint32_t color);
 void draw_image(const uint32_t *pixels, int serial, int x, int y, int w, int h, float light); // new serial = new content
 void draw_logo(void);
 void draw_commit(bool all, int top, int bottom); // rows are multiples of 24
+void draw_to(uint32_t *pixels, int x, int y, int w, int h, uint32_t color); // instead of to the screen
 void draw_split(float open); // 0 closed, 1 gone
 
 uint32_t draw_mix(uint32_t bg, uint32_t fg, float amount);

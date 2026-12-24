@@ -268,7 +268,7 @@ void draw_commit(bool all, int top, int bottom) {
         if (o[i].kind)
             mark(o[i].x, o[i].y, o[i].w, o[i].h);
     }
-    int first = SH, last = 0;
+    bool any = false;
     const int rows = bottom / TH;
     for (int j = top / TH; j < rows; j++)
         for (int i = 0; i < TX; i++) {
@@ -288,12 +288,24 @@ void draw_commit(bool all, int top, int bottom) {
                     *p = background;
             for (int k = 0; k < MAX_ITEMS; k++)
                 draw_item(&n[k], x1, y1, x2, y2);
-            ui_flush(buf, x1, y1, x2 - x1, y2 - y1);
-            first = LV_MIN(first, y1), last = LV_MAX(last, y2);
+            ui_changed(x1, y1, x2 - x1, y2 - y1);
+            any = true;
         }
-    if (last > first)
-        ui_flush_end(first, last);
+    if (any)
+        ui_flush(buf, top, bottom);
     cur_list = !cur_list;
+    slot = 0;
+}
+
+void draw_to(uint32_t *pixels, int x, int y, int w, int h, uint32_t color) {
+    draw_slot(MAX_ITEMS);
+    for (int j = y; j < y + h; j++)
+        for (int i = x; i < x + w; i++)
+            buf[j * SW + i] = 0xFF000000 | color;
+    for (int k = 0; k < MAX_ITEMS; k++)
+        draw_item(&items[cur_list][k], x, y, x + w, y + h);
+    for (int j = 0; j < h; j++)
+        memcpy(&pixels[j * w], &buf[(y + j) * SW + x], w * 4);
     slot = 0;
 }
 
@@ -323,7 +335,7 @@ void draw_split(float q) {
             o[x] = 0xFF000000 | DRAW_RED;
         ui_flush_row(o, y);
     }
-    ui_flush_end(0, SH);
+    ui_flush_rows_end();
 }
 
 #endif

@@ -246,6 +246,9 @@ int main(int argc, char *argv[]) {
     Display_UI_init();
     screen.pattern(0, 0, 0);
     osd_init();
+#ifdef HDZBOXPRO
+    ui_flip_start();
+#endif
 #ifndef HDZBOXPRO
     ims_init();
     ui_osd_element_pos_init();
@@ -307,7 +310,10 @@ int main(int argc, char *argv[]) {
         const int wait = 5000;
 #endif
         pthread_mutex_unlock(&lvgl_mutex);
-        usleep(wait);
+#ifdef HDZBOXPRO
+        if (!ui_flip_pace())
+#endif
+            usleep(wait);
         gif_cnt++;
     }
     return 0;

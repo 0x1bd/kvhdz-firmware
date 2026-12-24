@@ -1,9 +1,12 @@
 #include "ui/ui_porting.h"
 #include "ui/menu_view.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <time.h>
+#include <unistd.h>
 
 #include <log/log.h>
 
@@ -41,9 +44,23 @@ static int disp_orbit_x, disp_orbit_y;
 static lv_disp_t *disp;
 
 #ifdef HDZBOXPRO
+#define BUFFERS      3
+#define BUFFER_BYTES (DISP_HOR_RES_HD * DISP_VER_RES_HD * 4)
+#define TILE_W       32
+#define TILE_H       24
+
+static uint8_t stale[BUFFERS][DISP_VER_RES_HD / TILE_H][DISP_HOR_RES_HD / TILE_W]; // not copied to this buffer yet
+
+static struct {
+    pthread_mutex_t mutex;
+    pthread_cond_t changed;
+    bool on;
+    int shown, queued, next; // queued and next are -1 without one, next is on its way to the screen
+} flip = {.mutex = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER, .queued = -1, .next = -1};
+
 static int keep_y1, keep_y2; // rows that LVGL must not draw
 #ifdef EMULATOR_BUILD
-static uint32_t ui_screen[DISP_HOR_RES_HD * DISP_VER_RES_HD];
+static uint32_t ui_screen[BUFFERS][DISP_HOR_RES_HD * DISP_VER_RES_HD];
 #endif
 #endif
 
@@ -54,6 +71,10 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
         lv_disp_flush_ready(disp);
         return;
     }
+#ifdef HDZBOXPRO
+    ui_flip_finish();
+    flip.shown = 0;
+#endif
 
     // Manipulates the orbiting speed
     if (++orbit_flush % 500 == 0) {
@@ -97,7 +118,7 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
 #ifdef HDZBOXPRO
     if (keep_y2 > keep_y1) {
         const SDL_Rect r = {0, keep_y1, DISP_HOR_RES_HD, keep_y2 - keep_y1};
-        SDL_UpdateTexture(texture, &r, &ui_screen[keep_y1 * DISP_HOR_RES_HD], DISP_HOR_RES_HD * 4);
+        SDL_UpdateTexture(texture, &r, &ui_screen[0][keep_y1 * DISP_HOR_RES_HD], DISP_HOR_RES_HD * 4);
         SDL_RenderCopy(renderer, texture, &r, &r);
     }
 #endif
@@ -141,13 +162,152 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
 }
 
 #ifdef HDZBOXPRO
+#ifdef EMULATOR_BUILD
+static void show_screen(void) {
+    const SDL_Rect r = {0, 0, DISP_HOR_RES_HD, DISP_VER_RES_HD};
+    SDL_LockMutex(global_sdl_mutex);
+    SDL_UpdateTexture(texture, &r, ui_screen[flip.shown], DISP_HOR_RES_HD * 4);
+    SDL_RenderCopy(renderer, texture, &r, &r);
+    SDL_RenderPresent(renderer);
+    SDL_UnlockMutex(global_sdl_mutex);
+}
+#endif
+
+static uint32_t *buffer_at(int index) {
+#ifdef EMULATOR_BUILD
+    return ui_screen[index];
+#else
+    return (uint32_t *)fbdev.fb_mem + index * (BUFFER_BYTES / 4);
+#endif
+}
+
+static bool can_flip(void) {
+    return flip.on && menu_owns_screen();
+}
+
+static void sync_rows(int index, int y1, int y2) {
+#ifndef EMULATOR_BUILD
+    uint32_t *buffer = buffer_at(index);
+    void *area[2] = {buffer + y1 * DISP_HOR_RES_HD, buffer + y2 * DISP_HOR_RES_HD};
+    ioctl(fbdev.fb, FBIO_CACHE_SYNC, area);
+#endif
+}
+
+#ifndef EMULATOR_BUILD
+static double now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+static void *flip_thread(void *arg) {
+    struct fb_var_screeninfo var = fbdev.fb_var;
+    const int rows = BUFFER_BYTES / fbdev.fb_fix.line_length;
+
+    pthread_mutex_lock(&flip.mutex);
+    for (;;) {
+        while (flip.queued < 0)
+            pthread_cond_wait(&flip.changed, &flip.mutex);
+        flip.next = flip.queued;
+        flip.queued = -1;
+        pthread_cond_broadcast(&flip.changed);
+        pthread_mutex_unlock(&flip.mutex);
+
+        // the driver swaps at the next refresh and returns after it
+        const double start = now_ms();
+        var.yoffset = flip.next * rows;
+        ioctl(fbdev.fb, FBIOPAN_DISPLAY, &var);
+        if (now_ms() - start < .1)
+            usleep(UI_REFRESH_MS * 1000);
+
+        pthread_mutex_lock(&flip.mutex);
+        flip.shown = flip.next;
+        flip.next = -1;
+        pthread_cond_broadcast(&flip.changed);
+    }
+    return NULL;
+}
+#endif
+
+void ui_flip_start(void) {
+#ifndef EMULATOR_BUILD
+    const uint32_t line = fbdev.fb_fix.line_length;
+    pthread_t thread;
+    if (!line || BUFFER_BYTES % line || (BUFFERS - 1) * BUFFER_BYTES / line + fbdev.fb_var.yres > fbdev.fb_var.yres_virtual) {
+        LOGE("no room for more screen buffers");
+        return;
+    }
+    if (pthread_create(&thread, NULL, flip_thread, NULL))
+        return;
+#endif
+    for (int i = 1; i < BUFFERS; i++) {
+        memcpy(buffer_at(i), buffer_at(0), BUFFER_BYTES);
+        sync_rows(i, 0, DISP_VER_RES_HD);
+    }
+    flip.on = true;
+}
+
+static void flip_wait(bool all) {
+    pthread_mutex_lock(&flip.mutex);
+#ifdef EMULATOR_BUILD
+    if (flip.queued >= 0) {
+        flip.shown = flip.queued;
+        flip.queued = -1;
+        show_screen();
+    }
+#else
+    while (flip.queued >= 0 || (all && flip.next >= 0))
+        pthread_cond_wait(&flip.changed, &flip.mutex);
+#endif
+    pthread_mutex_unlock(&flip.mutex);
+}
+
+void ui_flip_finish(void) {
+    flip_wait(true);
+}
+
+bool ui_flip_pace(void) {
+#ifdef EMULATOR_BUILD
+    flip_wait(true);
+    return false;
+#else
+    pthread_mutex_lock(&flip.mutex);
+    const bool full = flip.queued >= 0, busy = full || flip.next >= 0;
+    pthread_mutex_unlock(&flip.mutex);
+    if (full)
+        flip_wait(false);
+    else if (busy)
+        usleep(300); // late, but the keys need the lock too
+    return busy;
+#endif
+}
+
+static int target(void) {
+    static int last = 0;
+    if (!can_flip())
+        return 0;
+    flip_wait(false);
+    pthread_mutex_lock(&flip.mutex);
+    if (last == flip.shown || last == flip.next)
+        do
+            last = (last + 1) % BUFFERS;
+        while (last == flip.shown || last == flip.next);
+    pthread_mutex_unlock(&flip.mutex);
+    return last;
+}
+
 void ui_fill(uint32_t color, int y1, int y2) {
-    uint32_t row[DISP_HOR_RES_HD];
-    for (int x = 0; x < DISP_HOR_RES_HD; x++)
-        row[x] = color;
-    for (int y = y1; y < y2; y++)
-        ui_flush_row(row, y);
-    ui_flush_end(y1, y2);
+    ui_flip_finish();
+    for (int i = 0; i < (flip.on ? BUFFERS : 1); i++) {
+        uint32_t *p = buffer_at(i);
+        for (int k = y1 * DISP_HOR_RES_HD; k < y2 * DISP_HOR_RES_HD; k++)
+            p[k] = color;
+        sync_rows(i, y1, y2);
+        memset(stale[i][y1 / TILE_H], 0, (y2 - y1) / TILE_H * sizeof(stale[i][0]));
+    }
+#ifdef EMULATOR_BUILD
+    show_screen();
+#endif
 }
 
 void ui_keep_rows(int y1, int y2) {
@@ -155,43 +315,65 @@ void ui_keep_rows(int y1, int y2) {
     lv_obj_invalidate(lv_scr_act());
 }
 
-#ifndef EMULATOR_BUILD
-void ui_flush(const uint32_t *buf, int x, int y, int w, int h) {
-    for (int j = y; j < y + h; j++)
-        memcpy((uint32_t *)fbdev.fb_mem + j * DISP_HOR_RES_HD + x, &buf[j * DISP_HOR_RES_HD + x], w * 4);
-}
-
-void ui_flush_row(const uint32_t *row, int y) {
-    memcpy((uint32_t *)fbdev.fb_mem + y * DISP_HOR_RES_HD, row, DISP_HOR_RES_HD * 4);
-}
-
-void ui_flush_end(int y1, int y2) {
-    void *area[2] = {(uint32_t *)fbdev.fb_mem + y1 * DISP_HOR_RES_HD, (uint32_t *)fbdev.fb_mem + y2 * DISP_HOR_RES_HD};
-    ioctl(fbdev.fb, FBIO_CACHE_SYNC, area);
-}
-#else
-void ui_flush(const uint32_t *buf, int x, int y, int w, int h) {
-    for (int j = y; j < y + h; j++)
-        memcpy(&ui_screen[j * DISP_HOR_RES_HD + x], &buf[j * DISP_HOR_RES_HD + x], w * 4);
-}
-
-void ui_flush_row(const uint32_t *row, int y) {
-    memcpy(&ui_screen[y * DISP_HOR_RES_HD], row, DISP_HOR_RES_HD * 4);
-}
-
-void ui_flush_end(int y1, int y2) {
-    if (keep_y2 > keep_y1) { // shown together with the next LVGL picture
-        lv_obj_invalidate(lv_scr_act());
+static void finish_frame(int index) {
+    if (can_flip()) {
+        pthread_mutex_lock(&flip.mutex);
+        flip.queued = index;
+        pthread_cond_broadcast(&flip.changed);
+        pthread_mutex_unlock(&flip.mutex);
         return;
     }
-    const SDL_Rect r = {0, 0, DISP_HOR_RES_HD, DISP_VER_RES_HD};
-    SDL_LockMutex(global_sdl_mutex);
-    SDL_UpdateTexture(texture, &r, ui_screen, DISP_HOR_RES_HD * 4);
-    SDL_RenderCopy(renderer, texture, &r, &r);
-    SDL_RenderPresent(renderer);
-    SDL_UnlockMutex(global_sdl_mutex);
-}
+#ifdef EMULATOR_BUILD
+    if (keep_y2 > keep_y1) // shown together with the next LVGL picture
+        lv_obj_invalidate(lv_scr_act());
+    else
+        show_screen();
 #endif
+}
+
+void ui_changed(int x, int y, int w, int h) {
+    for (int i = 0; i < BUFFERS; i++)
+        for (int j = y / TILE_H; j < (y + h) / TILE_H; j++)
+            memset(&stale[i][j][x / TILE_W], 1, w / TILE_W);
+}
+
+void ui_flush(const uint32_t *buf, int y1, int y2) {
+    const int index = target();
+    uint32_t *to = buffer_at(index);
+    bool any = false;
+
+    for (int j = y1 / TILE_H; j < y2 / TILE_H; j++) {
+        uint8_t *tiles = stale[index][j];
+        if (!memchr(tiles, 1, sizeof(stale[index][j])))
+            continue;
+        for (int i = 0; i < DISP_HOR_RES_HD / TILE_W; i++) {
+            if (!tiles[i])
+                continue;
+            int end = i;
+            while (end < DISP_HOR_RES_HD / TILE_W && tiles[end])
+                tiles[end++] = 0;
+            for (int y = j * TILE_H; y < (j + 1) * TILE_H; y++) {
+                const int at = y * DISP_HOR_RES_HD + i * TILE_W;
+                memcpy(&to[at], &buf[at], (end - i) * TILE_W * 4);
+            }
+            i = end;
+        }
+        sync_rows(index, j * TILE_H, (j + 1) * TILE_H);
+        any = true;
+    }
+    if (any)
+        finish_frame(index);
+}
+
+void ui_flush_row(const uint32_t *row, int y) {
+    memcpy(buffer_at(target()) + y * DISP_HOR_RES_HD, row, DISP_HOR_RES_HD * 4);
+}
+
+void ui_flush_rows_end(void) {
+    const int index = target();
+    sync_rows(index, 0, DISP_VER_RES_HD);
+    finish_frame(index);
+}
 #endif
 
 int lvgl_init_porting() {

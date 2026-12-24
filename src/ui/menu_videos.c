@@ -179,8 +179,8 @@ static void name_of_choice(int i, char *buf, int len) {
 static bool frame(float dt, bool repaint) {
     const int count = get_videofile_cnt();
 
-    spring_to(&s_list, selected, 380, 30);
-    spring_to(&s_choice, choice, 380, 30);
+    spring_to(&s_list, selected, SPRING_TEXT);
+    spring_to(&s_choice, choice, SPRING_TEXT);
     spring_to(&s_light, 1, 120, 24);
     bool go = spring_step(&s_list, .002f, dt);
     go |= spring_step(&s_choice, .002f, dt);

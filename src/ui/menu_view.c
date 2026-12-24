@@ -278,7 +278,7 @@ static void draw_scale(const menu_item_t *m, float tip, int floor, float tall) {
 }
 
 static void draw_items(float hidden) {
-    const float position = spring_to(&s_item, item, 380, 30);
+    const float position = spring_to(&s_item, item, SPRING_TEXT);
     const float edit = spring_to(&s_edit, level == 2, 380, 36);
     char text[48];
 
@@ -309,7 +309,7 @@ static void draw_items(float hidden) {
 
 static void draw_value(const menu_item_t *m, int base) {
     const bool number = m->type == MENU_NUMBER;
-    const float value = spring_to(&s_value, menu_item_get(m), number ? 600 : 380, number ? 40 : 30);
+    const float value = spring_to(&s_value, menu_item_get(m), number ? 600 : 560, number ? 45 : 43);
     char text[48];
 
     if (level < 2)
@@ -360,7 +360,7 @@ static void draw_scene(void) {
     const menu_item_t *m = level == 2 ? current() : NULL;
     const bool map = !row && level;
     const float slab = spring_to(&s_slab, slab_target(), 340, 27);
-    const float position = spring_to(&s_row, row, 380, 30);
+    const float position = spring_to(&s_row, row, SPRING_TEXT);
     const float big = spring_to(&s_map, map, 260, 24);
     const float on_channel = LV_CLAMP(0, 1 - fabsf(position), 1);
     float away;
@@ -414,7 +414,7 @@ static void draw_strip(void) {
     const menu_item_t *m = current();
     const int floor = strip_y + STRIP_H - DRAW_SLAB_H, base = floor + BASE_Y - FLOOR_Y;
     const float slab = spring_to(&s_slab, slab_target(), 340, 27);
-    const float position = spring_to(&s_item, item, 380, 30);
+    const float position = spring_to(&s_item, item, SPRING_TEXT);
     char text[48];
 
     draw_slot(SLOT_BARS);
@@ -547,6 +547,7 @@ static void leave(void) {
     draw_slot(0);
     draw_text(80, BASE_Y, 210, DRAW_WHITE, false, 1, "%s", name);
     draw_commit(true, 0, DRAW_HEIGHT);
+    ui_flip_finish();
 
     menu_release();
     source_open(source);
@@ -583,13 +584,22 @@ void menu_frame(void) {
         take_screen();
 
     const double now = now_ms();
-    const float dt = LV_CLAMP(1, now - last_frame, 50) / 1000;
+    float dt = LV_CLAMP(1, now - last_frame, 50) / 1000;
     last_frame = now;
 
     if (!owns_screen) {
         live_frame(dt);
         return;
     }
+
+    // every frame is shown for whole refreshes
+    static double shown_until = 0;
+    if (fabs(now - shown_until) > 50)
+        shown_until = now - UI_REFRESH_MS;
+    const int refreshes = LV_MAX(1, lround((now - shown_until) / UI_REFRESH_MS));
+    shown_until += refreshes * UI_REFRESH_MS;
+    dt = refreshes * UI_REFRESH_MS / 1000;
+
     if (screen) {
         const bool all = repaint;
         repaint = changed = false;

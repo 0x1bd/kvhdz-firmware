@@ -32,7 +32,7 @@ static bool frame(float dt, bool repaint) {
         }
         ui_flush_row(row, y);
     }
-    ui_flush_end(0, HEIGHT);
+    ui_flush_rows_end();
     return false;
 }
 
