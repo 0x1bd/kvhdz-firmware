@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,8 @@
 #include <log/log.h>
 #include <lvgl/lvgl.h>
 #include <minIni.h>
+
+#include "../conf/ui.h"
 
 #include "core/app_state.h"
 #include "core/battery.h"
@@ -149,6 +152,80 @@ static uint32_t osdFont_fhd[OSD_VNUM][OSD_HNUM][OSD_HEIGHT_FHD][OSD_WIDTH_FHD]; 
 static osd_font_t osd_font_hd;
 static osd_font_t osd_font_fhd;
 static lv_obj_t *analog_rssi_bar;
+
+///////////////////////////////////////////////////////////////////////////////
+// Messages
+#define OSD_MESSAGE_DURATION_MS 2000
+
+static pthread_mutex_t message_mutex = PTHREAD_MUTEX_INITIALIZER;
+static char message_text[64];
+static bool message_is_warning = false;
+static bool message_is_new = false;
+
+void osd_message(bool is_warning, const char *fmt, ...) {
+    if (g_app_state != APP_STATE_VIDEO)
+        return;
+
+    va_list args;
+    va_start(args, fmt);
+    pthread_mutex_lock(&message_mutex);
+    vsnprintf(message_text, sizeof(message_text), fmt, args);
+    message_is_warning = is_warning;
+    message_is_new = true;
+    pthread_mutex_unlock(&message_mutex);
+    va_end(args);
+}
+
+static void osd_message_create(uint8_t fhd) {
+    lv_obj_t *obj = lv_label_create(scr_osd[fhd]);
+
+    lv_label_set_text(obj, "");
+    lv_obj_set_style_text_font(obj, fhd ? &lv_font_montserrat_26 : UI_PAGE_TEXT_FONT, 0);
+    lv_obj_set_style_text_color(obj, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(0x262626), 0);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(obj, 2, 0);
+    lv_obj_set_style_radius(obj, 6, 0);
+    lv_obj_set_style_pad_hor(obj, 18, 0);
+    lv_obj_set_style_pad_ver(obj, 8, 0);
+    lv_obj_align(obj, LV_ALIGN_TOP_MID, 0, fhd ? 150 : 100);
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    g_osd_hdzero.message[fhd] = obj;
+}
+
+static void osd_message_update() {
+    static uint32_t shown_at = 0;
+    static bool is_shown = false;
+
+    pthread_mutex_lock(&message_mutex);
+    if (message_is_new) {
+        message_is_new = false;
+        is_shown = true;
+        shown_at = lv_tick_get();
+        for (int i = 0; i < 2; i++) {
+            lv_label_set_text(g_osd_hdzero.message[i], message_text);
+            lv_obj_set_style_border_color(g_osd_hdzero.message[i], message_is_warning ? lv_palette_main(LV_PALETTE_RED) : lv_color_hex(0x606060), 0);
+        }
+    }
+    pthread_mutex_unlock(&message_mutex);
+
+    if (is_shown && (g_app_state != APP_STATE_VIDEO || lv_tick_elaps(shown_at) >= OSD_MESSAGE_DURATION_MS))
+        is_shown = false;
+
+    for (int i = 0; i < 2; i++) {
+        if (is_shown && i == is_fhd)
+            lv_obj_clear_flag(g_osd_hdzero.message[i], LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(g_osd_hdzero.message[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void osd_message_flush() {
+    if (g_app_state != APP_STATE_VIDEO)
+        return;
+    osd_message_update();
+    lv_refr_now(NULL);
+}
 
 void osd_llock_show(bool bShow) {
     char buf[128];
@@ -676,6 +753,8 @@ void osd_elements_set_dummy_sources() {
 void osd_hdzero_update(void) {
     char buf[128], i;
 
+    osd_message_update();
+
     if (g_osd_update_cnt < FC_OSD_CHECK_PERIOD)
         g_osd_update_cnt++;
     else if (g_osd_update_cnt == FC_OSD_CHECK_PERIOD) {
@@ -994,6 +1073,9 @@ int osd_init(void) {
 #endif
 
     embedded_osd_init(1);
+
+    osd_message_create(0);
+    osd_message_create(1);
 
     sem_init(&osd_semaphore, 0, 1);
 

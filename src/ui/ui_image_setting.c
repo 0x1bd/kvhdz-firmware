@@ -257,6 +257,7 @@ void change_oled_brightness(uint8_t key) {
 
     ini_putl("image", "oled", g_setting.image.oled, SETTING_INI);
     screen.brightness(g_setting.image.oled);
+    osd_message(false, "%s: %d", _lang("Panel Brightness"), g_setting.image.oled);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

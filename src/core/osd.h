@@ -50,6 +50,7 @@ typedef struct {
     lv_obj_t *ant3[2];
     lv_obj_t *osd_tempe[2][3]; // top,left,bot
     lv_obj_t *clock[2][OSD_CLOCK_TOTAL];
+    lv_obj_t *message[2];
 } osd_hdzero_t;
 
 typedef struct
@@ -101,6 +102,12 @@ void load_fc_osd_font(uint8_t);
 void *thread_osd(void *ptr);
 void osd_resource_path(char *buf, const char *fmt, osd_resource_t osd_resource_type, ...);
 void osd_toggle();
+
+// Short message on top of the video, only shown while in video mode.
+void osd_message(bool is_warning, const char *fmt, ...);
+// Draw a pending message right away, for callers that block the ui afterwards.
+// The caller has to hold lvgl_mutex.
+void osd_message_flush();
 void osd_analog_rssi_update_location();
 #ifdef __cplusplus
 }

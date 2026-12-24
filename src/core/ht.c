@@ -22,6 +22,7 @@
 #include "driver/hardware.h"
 #include "driver/rtc6715.h"
 #include "driver/screen.h"
+#include "lang/language.h"
 #include "ui/page_common.h"
 #include "util/math.h"
 
@@ -300,6 +301,8 @@ void ht_calibrate() {
 
     calibration_count = 0;
     calibrating = true;
+    osd_message(false, "%s", _lang("Hold still, calibrating"));
+    osd_message_flush();
     // Check if finished calibrating
     while (calibrating) {
         usleep(100000);
@@ -318,6 +321,7 @@ void ht_calibrate() {
     ini_putl("ht", "gyr_y", ht_data.gyr_offset[1], SETTING_INI);
     ini_putl("ht", "gyr_z", ht_data.gyr_offset[2], SETTING_INI);
 
+    osd_message(false, "%s", _lang("Head tracker calibrated"));
     LOGI("done!");
 }
 
@@ -380,6 +384,11 @@ static void calculate_orientation() {
 }
 
 void ht_set_center_position() {
+    if (ht_data.enable)
+        osd_message(false, "%s", _lang("Head tracker centered"));
+    else
+        osd_message(true, "%s", _lang("Head tracker is off"));
+
     ht_data.panAngleHome += ht_data.panAngle;
     ht_data.tiltAngleHome += ht_data.tiltAngle;
     ht_data.rollAngleHome += ht_data.rollAngle;

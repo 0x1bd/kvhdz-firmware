@@ -274,6 +274,27 @@ static void page_source_select_analog() {
     dvr_enable_line_out(true);
 }
 
+static void source_message() {
+    switch (g_source_info.source) {
+    case SOURCE_HDZERO:
+        osd_message(false, "HDZero %s", channel2str(1, g_setting.source.hdzero_band, g_setting.scan.channel & 0x7F));
+        break;
+    case SOURCE_AV_MODULE:
+#if defined(HDZGOGGLE)
+        osd_message(false, "%s", _lang("Analog"));
+#else
+        osd_message(false, "%s %s", _lang("Analog"), channel2str(0, 0, g_setting.source.analog_channel));
+#endif
+        break;
+    case SOURCE_AV_IN:
+        osd_message(false, "AV %s", _lang("In"));
+        break;
+    case SOURCE_HDMI_IN:
+        osd_message(false, "HDMI %s", _lang("In"));
+        break;
+    }
+}
+
 void source_toggle() {
     beep_dur(BEEP_SHORT);
     switch (g_source_info.source) {
@@ -290,6 +311,7 @@ void source_toggle() {
         page_source_select_hdzero();
         break;
     }
+    source_message();
 }
 
 void source_cycle() {
@@ -312,6 +334,7 @@ void source_cycle() {
         page_source_select_av_in();
         break;
     }
+    source_message();
 }
 
 static void page_source_on_click(uint8_t key, int sel) {

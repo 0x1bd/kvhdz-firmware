@@ -11,8 +11,10 @@
 #include "../conf/targets.h"
 
 #include "core/msp_displayport.h"
+#include "core/osd.h"
 #include "core/settings.h"
 #include "driver/hardware.h"
+#include "lang/language.h"
 #include "record/record_definitions.h"
 #include "ui/page_common.h"
 #include "util/sdcard.h"
@@ -41,6 +43,7 @@ void dvr_update_status() {
             dvr_is_recording = false;
             system_script(REC_STOP);
             record_pending = false;
+            osd_message(true, "%s", _lang(ret == 5 ? "SD card full" : "Recording failed"));
             sleep(2);                         // wait for record process
         }
     }
@@ -185,10 +188,13 @@ void dvr_star() {
                     unsigned seconds = recording_duration_s % 60;
                     fprintf(like_file, REC_starFORMAT, minutes, seconds);
                     fclose(like_file);
+                    osd_message(false, "%s %02u:%02u", _lang("Bookmark at"), minutes, seconds);
                 }
             }
             fclose(now_recording_file);
         }
+    } else {
+        osd_message(true, "%s", _lang("Not recording"));
     }
     pthread_mutex_unlock(&dvr_mutex);
 }
@@ -332,28 +338,39 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
 
     if (!g_sdcard_enable) {
         record_pending = start_rec;
+        if (cmd == DVR_TOGGLE)
+            osd_message(true, "%s", _lang("No SD Card"));
         return;
     }
 
     pthread_mutex_lock(&dvr_mutex);
 
     if (start_rec) {
-        if (!dvr_is_recording && !sdcard_is_full()) {
+        if (!dvr_is_recording && sdcard_is_full()) {
+            osd_message(true, "%s", _lang("SD card full"));
+        } else if (!dvr_is_recording) {
             dvr_update_record_conf();
             if (g_sdcard_ready) {
                 dvr_is_recording = true;
                 record_pending = false;
+                osd_message(false, "%s", _lang("Recording started"));
+                if (cmd == DVR_TOGGLE) // called by a button, which holds lvgl_mutex
+                    osd_message_flush();
                 usleep(100 * 1000);
                 system_script(REC_START);
                 dvr_recording_start = time(NULL);
                 sleep(2); // wait for record process
             } else {
                 record_pending = true;
+                osd_message(true, "%s", _lang("SD card not ready"));
             }
         }
     } else {
         if (dvr_is_recording) {
             dvr_is_recording = false;
+            osd_message(false, "%s", _lang("Recording stopped"));
+            if (cmd == DVR_TOGGLE)
+                osd_message_flush();
             system_script(REC_STOP);
             sleep(2); // wait for record process
         }

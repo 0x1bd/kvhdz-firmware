@@ -9,6 +9,7 @@
 
 #include "core/app_state.h"
 #include "core/common.hh"
+#include "core/osd.h"
 #include "driver/fans.h"
 #include "driver/nct75.h"
 #include "lang/language.h"
@@ -272,6 +273,7 @@ void step_topfan() {
     lv_slider_set_value(slider_group[0].slider, g_setting.fans.top_speed, LV_ANIM_OFF);
     snprintf(str, sizeof(str), "%d", g_setting.fans.top_speed);
     lv_label_set_text(slider_group[0].label, str);
+    osd_message(false, "%s: %d", _lang("Fan speed"), g_setting.fans.top_speed);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -462,6 +464,7 @@ void change_topfan(uint8_t key) {
     } else if (key == DIAL_KEY_DOWN) {
         fans_top_speed_dec();
     }
+    osd_message(false, "%s: %d", _lang("Fan speed"), g_setting.fans.top_speed);
 }
 
 page_pack_t pp_fans = {
