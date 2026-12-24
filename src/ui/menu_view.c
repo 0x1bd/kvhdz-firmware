@@ -81,9 +81,6 @@ static double now_ms(void) {
     return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// channels
-
 static bool has_channels(void) {
     return g_source_info.source == SOURCE_HDZERO || g_source_info.source == SOURCE_AV_MODULE;
 }
@@ -163,9 +160,6 @@ static const char *channel_state(int i, uint32_t *color) {
     return v > .3f ? "busy" : "free";
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// movement
-
 static float to(spring_t *s, float target, float stiffness, float damping) {
     s->target = target, s->stiffness = stiffness, s->damping = damping;
     return s->p;
@@ -195,9 +189,6 @@ static bool step(float dt) {
         go |= advance(&s_bar[i], .1f, dt);
     return go;
 }
-
-///////////////////////////////////////////////////////////////////////////////
-// drawing
 
 static const menu_item_t *current(void) {
     return row && visible_count ? visible[item] : NULL;
@@ -402,9 +393,6 @@ static void draw_scene(void) {
     draw_status();
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// screen
-
 bool menu_is_open(void) {
     return g_app_state == APP_STATE_MAINMENU;
 }
@@ -512,9 +500,6 @@ int menu_frame_wait_us(void) {
         next_frame = now + 1;
     return (next_frame - now) * 1000;
 }
-
-///////////////////////////////////////////////////////////////////////////////
-// input
 
 void menu_show_channels(void) {
     row = 0;
