@@ -3,7 +3,9 @@
 #ifdef HDZBOXPRO
 
 #include <math.h>
+#include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,10 +80,10 @@ uint32_t draw_mix(uint32_t bg, uint32_t fg, float amount) {
     return blend(bg, fg, (uint32_t)(amount * 256)) & 0xFFFFFF;
 }
 
-static const menu_font_t *font_of(int size) {
+static const menu_font_t *font_of(float size) {
     const menu_font_t *best = &menu_font_sizes[0];
     for (int i = 0; i < menu_font_size_num; i++)
-        if (abs(menu_font_sizes[i].size - size) < abs(best->size - size))
+        if (fabsf(menu_font_sizes[i].size - size) < fabsf(best->size - size))
             best = &menu_font_sizes[i];
     return best;
 }
@@ -94,6 +96,70 @@ static const menu_glyph_t *glyph_of(const menu_font_t *f, uint8_t c) {
         if (g[i].ch == c)
             return &g[i];
     return NULL;
+}
+
+
+static void unpack_row(uint8_t *line, const menu_glyph_t *g, int row) {
+    const int stride = (g->w + 1) / 2;
+    const uint8_t *src = &menu_font_data[g->offset + row * stride];
+    if (row < 0 || row >= g->h) {
+        memset(line, 0, stride * 2);
+        return;
+    }
+    for (int i = 0; i < stride; i++) {
+        line[i * 2] = src[i] >> 4;
+        line[i * 2 + 1] = src[i] & 15;
+    }
+}
+
+// Moving text has any size and sits between the pixels. fw is the size, fx and fy the start of the baseline, all in 1/16 px.
+static void draw_moving_text(const item_t *it, int x1, int y1, int x2, int y2) {
+    const menu_font_t *f = font_of(it->size);
+    const uint32_t c = 0xFF000000 | it->color;
+    const float zoom = it->fw / 16.f / it->size;
+    const int step = (it->size << 20) / it->fw; // 1/65536 px of the font for each pixel
+    int pen = 0;
+
+    for (const char *t = it->text; *t; t++) {
+        const menu_glyph_t *g = glyph_of(f, *t);
+        if (!g)
+            continue;
+        const float gx = it->fx / 16.f + ((pen >> 4) + g->x) * zoom, gy = it->fy / 16.f + g->y * zoom;
+        pen += g->advance;
+        const int left = (int)floorf(gx - .5f), top_row = (int)floorf(gy - .5f);
+        const int a1 = LV_MAX(x1, left), a2 = LV_MIN(x2, (int)ceilf(gx + g->w * zoom + .5f));
+        const int b1 = LV_MAX(y1, top_row), b2 = LV_MIN(y2, (int)ceilf(gy + g->h * zoom + .5f));
+        if (a1 >= a2 || b1 >= b2)
+            continue;
+
+        // two empty pixels on both sides
+        uint8_t rows[2][256], line[260] = {0};
+        const int u1 = (int)lroundf(((left + .5f - gx) / zoom + 1.5f) * 65536) + (a1 - left) * step, width = (g->w + 1) & ~1;
+        int v = (int)lroundf(((top_row + .5f - gy) / zoom - .5f) * 65536) + (b1 - top_row) * step, have = -100;
+
+        for (int y = b1; y < b2; y++, v += step) {
+            const int top = v >> 16, low = (v >> 12) & 15, high = 16 - low;
+            if (have != top) {
+                if (have != top - 1)
+                    unpack_row(rows[top & 1], g, top);
+                unpack_row(rows[(top + 1) & 1], g, top + 1);
+                have = top;
+            }
+            const uint8_t *restrict r1 = rows[top & 1], *restrict r2 = rows[(top + 1) & 1];
+            uint8_t *restrict mixed = &line[2];
+            for (int i = 0; i < width; i++)
+                mixed[i] = r1[i] * high + r2[i] * low;
+
+            uint16_t alpha[SW];
+            uint32_t *restrict out = &buf[y * SW + a1];
+            for (int n = 0, u = u1; n < a2 - a1; n++, u += step) {
+                const uint32_t right = (u >> 12) & 15;
+                alpha[n] = (((line[u >> 16] * (16 - right) + line[(u >> 16) + 1] * right) * 1093 >> 14) * it->alpha) >> 8;
+            }
+            for (int n = 0; n < a2 - a1; n++)
+                out[n] = blend(out[n], c, alpha[n]);
+        }
+    }
 }
 
 static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
@@ -154,14 +220,16 @@ static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
                 if (p[0] > 19 || p[1] > 19 || p[2] > 19)
                     buf[y * SW + x] = 0xFF000000 | p[2] << 16 | p[1] << 8 | p[0];
             }
+    } else if (it->fw != it->size * 16 || it->fx % 16 || it->fy % 16) {
+        draw_moving_text(it, x1, y1, x2, y2);
     } else {
         const menu_font_t *f = font_of(it->size);
-        int pen = it->x * 16;
+        int pen = it->fx;
         for (const char *t = it->text; *t; t++) {
             const menu_glyph_t *g = glyph_of(f, *t);
             if (!g)
                 continue;
-            int gx = (pen >> 4) + g->x, gy = it->base + g->y, stride = (g->w + 1) / 2;
+            int gx = (pen >> 4) + g->x, gy = it->fy / 16 + g->y, stride = (g->w + 1) / 2;
             pen += g->advance;
             int a1 = LV_MAX(x1, gx), a2 = LV_MIN(x2, gx + g->w), b1 = LV_MAX(y1, gy), b2 = LV_MIN(y2, gy + g->h);
             for (int y = b1; y < b2; y++) {
@@ -213,11 +281,12 @@ void draw_text(float x, float y, float size, uint32_t color, bool right, float a
     va_start(ap, fmt);
     vsnprintf(t, sizeof(t), fmt, ap);
     va_end(ap);
-    const menu_font_t *f = font_of((int)(size + .5f));
-    int w = text_width(f, t);
-    int xi = (int)lroundf(right ? x - w : x), yi = (int)lroundf(y);
-    item_t *i = put(alpha <= .02f ? NONE : TEXT, xi, yi - f->size, w + 2, f->size + f->size / 3, color);
-    i->size = f->size, i->base = yi, i->alpha = (int)(LV_CLAMP(0, alpha, 1) * 256);
+    const menu_font_t *f = font_of(size);
+    const float zoom = size / f->size, w = text_width(f, t) * zoom, left = right ? x - w : x;
+    const int x1 = (int)floorf(left) - 1, y1 = (int)floorf(y - size) - 1;
+    item_t *i = put(alpha <= .02f ? NONE : TEXT, x1, y1, (int)ceilf(w) + 4, (int)ceilf(size * 4 / 3) + 3, color);
+    i->size = f->size, i->alpha = (int)(LV_CLAMP(0, alpha, 1) * 256);
+    i->fw = (int)lroundf(size * 16), i->fx = (int)lroundf(left * 16), i->fy = (int)lroundf(y * 16);
     snprintf(i->text, sizeof(i->text), "%s", t);
 }
 void draw_bar(float mid, float top, float bottom, float w, uint32_t c) {
@@ -245,10 +314,72 @@ void draw_logo(void) {
     put(LOGO, 24, 16, img_logo.header.w, img_logo.header.h, 0);
 }
 
-int draw_text_fit(const char *text, int size, int width) {
-    while (size > 40 && draw_text_width(text, size) > width)
-        size -= 4;
-    return size;
+float draw_text_fit(const char *text, float size, int width) {
+    int most = 92;
+    while (most > 40 && draw_text_width(text, most) > width)
+        most -= 4;
+    return fminf(size, most);
+}
+
+typedef struct {
+    int x1, y1, x2, y2;
+} area_t;
+
+static area_t areas[TX * TY];
+static int area_count;
+static atomic_int next_area;
+static const item_t *drawn_items;
+
+static void draw_areas(void) {
+    for (int i; (i = atomic_fetch_add(&next_area, 1)) < area_count;) {
+        const area_t a = areas[i];
+        for (int y = a.y1; y < a.y2; y++)
+            for (uint32_t *p = &buf[y * SW + a.x1], *e = p + a.x2 - a.x1; p < e; p++)
+                *p = background;
+        for (int k = 0; k < MAX_ITEMS; k++)
+            draw_item(&drawn_items[k], a.x1, a.y1, a.x2, a.y2);
+    }
+}
+
+static pthread_mutex_t helper_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t helper_changed = PTHREAD_COND_INITIALIZER;
+static bool helper_busy;
+
+static void *helper_thread(void *arg) {
+    pthread_mutex_lock(&helper_mutex);
+    for (;;) {
+        while (!helper_busy)
+            pthread_cond_wait(&helper_changed, &helper_mutex);
+        pthread_mutex_unlock(&helper_mutex);
+        draw_areas();
+        pthread_mutex_lock(&helper_mutex);
+        helper_busy = false;
+        pthread_cond_broadcast(&helper_changed);
+    }
+    return NULL;
+}
+
+// the goggles have two cores
+static void draw_areas_together(void) {
+    static enum { NEW, RUNNING, FAILED } helper = NEW;
+    pthread_t thread;
+
+    if (helper == NEW)
+        helper = pthread_create(&thread, NULL, helper_thread, NULL) ? FAILED : RUNNING;
+    atomic_store(&next_area, 0);
+    if (helper == FAILED || area_count < 2) {
+        draw_areas();
+        return;
+    }
+    pthread_mutex_lock(&helper_mutex);
+    helper_busy = true;
+    pthread_cond_broadcast(&helper_changed);
+    pthread_mutex_unlock(&helper_mutex);
+    draw_areas();
+    pthread_mutex_lock(&helper_mutex);
+    while (helper_busy)
+        pthread_cond_wait(&helper_changed, &helper_mutex);
+    pthread_mutex_unlock(&helper_mutex);
 }
 
 void draw_commit(bool all, int top, int bottom) {
@@ -268,8 +399,8 @@ void draw_commit(bool all, int top, int bottom) {
         if (o[i].kind)
             mark(o[i].x, o[i].y, o[i].w, o[i].h);
     }
-    bool any = false;
     const int rows = bottom / TH;
+    area_count = 0;
     for (int j = top / TH; j < rows; j++)
         for (int i = 0; i < TX; i++) {
             if (!dirty[j][i])
@@ -277,21 +408,17 @@ void draw_commit(bool all, int top, int bottom) {
             int i2 = i, j2 = j;
             while (i2 < TX && dirty[j][i2])
                 i2++;
-            for (j2 = j + 1; j2 < rows; j2++)
+            for (j2 = j + 1; j2 < rows && j2 < j + 3; j2++) // small enough to share
                 if (memchr(&dirty[j2][i], 0, i2 - i))
                     break;
             for (int k = j; k < j2; k++)
                 memset(&dirty[k][i], 0, i2 - i);
-            int x1 = i * TW, x2 = i2 * TW, y1 = j * TH, y2 = j2 * TH;
-            for (int y = y1; y < y2; y++)
-                for (uint32_t *p = &buf[y * SW + x1], *e = p + x2 - x1; p < e; p++)
-                    *p = background;
-            for (int k = 0; k < MAX_ITEMS; k++)
-                draw_item(&n[k], x1, y1, x2, y2);
-            ui_changed(x1, y1, x2 - x1, y2 - y1);
-            any = true;
+            areas[area_count++] = (area_t){i * TW, j * TH, i2 * TW, j2 * TH};
+            ui_changed(i * TW, j * TH, (i2 - i) * TW, (j2 - j) * TH);
         }
-    if (any)
+    drawn_items = n;
+    draw_areas_together();
+    if (area_count)
         ui_flush(buf, top, bottom);
     cur_list = !cur_list;
     slot = 0;

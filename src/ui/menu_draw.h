@@ -21,7 +21,7 @@ void draw_slot(int slot);
 void draw_background(uint32_t color);
 void draw_text(float x, float y, float size, uint32_t color, bool right, float alpha, const char *fmt, ...);
 int draw_text_width(const char *text, int size);
-int draw_text_fit(const char *text, int size, int width);
+float draw_text_fit(const char *text, float size, int width);
 void draw_bar(float mid, float top, float bottom, float width, uint32_t color);
 void draw_slab(float x, int y);
 void draw_box(int x, int y, int w, int h, uint32_t color);

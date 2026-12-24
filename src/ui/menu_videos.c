@@ -163,7 +163,7 @@ static void draw_rows(const spring_t *position, int count, float alpha, void (*n
             continue;
         }
         name(i, text, sizeof(text));
-        draw_text(80, y, draw_text_fit(text, 92 - away * 40, 490), away < .5f ? DRAW_WHITE : DRAW_LIGHT, false, alpha * LV_CLAMP(0, 2 * (d + 4), 1), "%s", text);
+        draw_text(80, y, draw_text_fit(text, 92 - away * 40, 490), away < .5f ? DRAW_WHITE : DRAW_LIGHT, false, alpha * LV_CLAMP(0, 2 * (4 - fabsf(d)), 1), "%s", text);
     }
 }
 
@@ -182,8 +182,8 @@ static bool frame(float dt, bool repaint) {
     spring_to(&s_list, selected, SPRING_TEXT);
     spring_to(&s_choice, choice, SPRING_TEXT);
     spring_to(&s_light, 1, 120, 24);
-    bool go = spring_step(&s_list, .002f, dt);
-    go |= spring_step(&s_choice, .002f, dt);
+    bool go = spring_step(&s_list, .0005f, dt);
+    go |= spring_step(&s_choice, .0005f, dt);
     go |= spring_step(&s_light, .01f, dt);
 
     draw_slot(0);

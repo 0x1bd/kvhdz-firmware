@@ -171,7 +171,7 @@ static const char *channel_state(int i, uint32_t *color) {
 static bool step(float dt) {
     bool go = false;
     for (int i = 0; i < (int)(sizeof(springs) / sizeof(springs[0])); i++)
-        go |= spring_step(springs[i], springs[i] == &s_slab ? .1f : .002f, dt);
+        go |= spring_step(springs[i], springs[i] == &s_slab ? .1f : .0005f, dt);
     for (int i = 0; i < channel_count; i++)
         go |= spring_step(&s_bar[i], .1f, dt);
     return go;
@@ -205,7 +205,7 @@ static float row_y(float d, float *away) {
 }
 
 static float row_alpha(float d) {
-    return LV_CLAMP(0, 2 * (d + 4), 1);
+    return LV_CLAMP(0, 2 * (4 - fabsf(d)), 1);
 }
 
 static int item_steps(const menu_item_t *m) {
@@ -302,7 +302,7 @@ static void draw_items(float hidden) {
         if (level == 2 && edited)
             continue;
         menu_item_text(m, menu_item_get(m), text, sizeof(text));
-        const int fit = draw_text_fit(text, (int)size, 690 - draw_text_width(m->name, (int)size));
+        const float fit = draw_text_fit(text, size, 690 - draw_text_width(m->name, 72));
         draw_text(1240, y, fit, on ? DRAW_WHITE : DRAW_GRAY, true, alpha, "%s", text);
     }
 }
