@@ -1,5 +1,6 @@
 #include "dvr.h"
 
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,17 @@ bool record_pending = false;
 static time_t dvr_recording_start = 0;
 static pthread_mutex_t dvr_mutex;
 
+// The recorder keeps its pid file locked while it runs
+static bool recorder_is_running() {
+    struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    const int fd = open(LOCKFILE, O_RDWR);
+    if (fd < 0)
+        return false;
+    const bool running = fcntl(fd, F_GETLK, &lock) == 0 && lock.l_type != F_UNLCK;
+    close(fd);
+    return running;
+}
+
 ///////////////////////////////////////////////////////////////////
 //-1=error;
 // 0=idle,1=recording,2=stopped,3=No SD card,4=recorf file path error,
@@ -38,6 +50,12 @@ void dvr_update_status() {
         if (fp) {
             fscanf(fp, "%d", &ret);
             fclose(fp);
+        }
+        if (!recorder_is_running()) {
+            LOGE("the recorder has stopped, starting it again");
+            ret = -1;
+            system_exec(REC_PROCESS " > /dev/null 2>&1 &");
+            sleep(1);
         }
         if (ret != 1) {
             dvr_is_recording = false;
@@ -167,8 +185,16 @@ void dvr_update_vi_conf(video_resolution_t fmt) {
     LOGI("update_record_vi_conf: fmt=%d", fmt);
 }
 
-void dvr_toggle() {
+static void *toggle_thread(void *arg) {
     dvr_cmd(DVR_TOGGLE);
+    return NULL;
+}
+
+// Takes seconds, the button must not hold up the screen for so long
+void dvr_toggle() {
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, toggle_thread, NULL) == 0)
+        pthread_detach(thread);
 }
 
 void dvr_star() {
@@ -354,8 +380,6 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
                 dvr_is_recording = true;
                 record_pending = false;
                 osd_message(false, "%s", _lang("Recording started"));
-                if (cmd == DVR_TOGGLE) // called by a button, which holds lvgl_mutex
-                    osd_message_flush();
                 usleep(100 * 1000);
                 system_script(REC_START);
                 dvr_recording_start = time(NULL);
@@ -369,8 +393,6 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
         if (dvr_is_recording) {
             dvr_is_recording = false;
             osd_message(false, "%s", _lang("Recording stopped"));
-            if (cmd == DVR_TOGGLE)
-                osd_message_flush();
             system_script(REC_STOP);
             sleep(2); // wait for record process
         }

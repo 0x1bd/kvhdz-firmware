@@ -16,6 +16,7 @@ extern "C" {
 #define SETTING_INI "setting.ini"
 #endif
 #define TEST_INI      "/mnt/extsd/test.ini"
+#define REC_PROCESS   "/mnt/app/app/record/record"
 #define REC_START     "/mnt/app/app/record/gogglecmd -rec start"
 #define REC_STOP      "/mnt/app/app/record/gogglecmd -rec stop"
 #define REC_STOP_LIVE "/mnt/app/app/record/gogglecmd -rec stopl"
