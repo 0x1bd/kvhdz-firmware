@@ -17,11 +17,11 @@ Goggle 1 and 2 still build with the old menu, but that's untested too.
 ### Analog
 
 - Less rolling when the signal gets bad
-- Filters: `Normal`, `Soft`, `Sharp`, `Range` and `Stock` (the original look)
+- Filters: `Normal`, `Soft`, `Sharp`, `Range` and `Stock`
 - Brightness, contrast and saturation are saved separately from HDZero
-- Channel picker while flying: select the band, then the channel
+- Better channel picker while flying: select the band, then the channel
 
-`Range` holds on to a bad picture the longest. It doesn't give you more actual range.
+`Range` tries to hold on to a bad picture the longest. It doesn't give you more actual range.
 
 ![Channel picker](docs/images/channel-picker.png)
 
@@ -33,11 +33,9 @@ Goggle 1 and 2 still build with the old menu, but that's untested too.
 - Short messages on screen, like `Recording started` or `SD card full`
 - Channel, voltage, recording time and signal in a strip at the top while flying
 - The battery warning gets stronger the emptier the battery is
-- Own start screen with a loading bar, and the menu is ready sooner. The white HDZERO logo still shows for the first
-  few seconds
+- Own start screen with a loading bar, and faster start times
 
-You can pick what the strip shows and move it in `OSD` > `Goggle info`. Press the dial while flying to hide it, warnings
-still show up.
+You can pick what the OSD strip shows and move it in `OSD` > `Goggle info`. Press the dial while flying to hide it. Warnings still show.
 
 ### Fixes
 
@@ -58,20 +56,17 @@ still show up.
 
 Don't want it to scan at every start? Set `System` > `At start` to `Menu` or `Live video`.
 
-To use the menu with only the dial, set `Goggles` > `Buttons` > `Hold in menu` to `Back`. To fly, keep going
-back until you see the channels, then press.
+To use the menu with only the dial, set `Goggles` > `Buttons` > `Hold in menu` to `Back`. To fly, go back to the channels and press.
 
-Lists open where you left them. Turn off `System` > `Remember place` if you don't like that.
+Lists open where you left them. You can disable this under `System` > `Remember place`.
 
 ### If the goggles don't start
 
-Turn the dial or press the button on the start screen to see what they are doing. After 30 seconds they save that to
-the SD card as `start-log.txt`.
+Turn the dial or press the button on the start screen to see the kernel logs. If it's still stuck after 30 seconds, the log gets saved to the SD card as `start-log.txt`.
 
 ### Signal meter
 
-The signal in the strip can be adjusted to your analog setup in `System` > `Signal meter`. It measures on the analog channel
-you're on.
+The signal in the strip can be adjusted to your analog setup in `System` > `Signal meter`. It measures on the analog channel you're on.
 
 1. Turn your drone off and select `Drone off`.
 2. Turn it on, keep it close and select `Drone on`.
@@ -80,17 +75,17 @@ you're on.
 
 1. Download the `HDZERO_BOXPRO-kvxd-….bin` file from the
    [latest release](https://github.com/0x1bd/kvhdz-firmware/releases/latest) and copy it to your SD card. Don't rename it.
-2. Use a charged battery. Don't lose power while it's flashing.
+2. Use a **charged** battery. Don't lose power while it's flashing.
 3. Go to `System` > `Firmware` > `Update` and select the file. On the official firmware it's `Firmware` > `Update Goggle`.
 4. Wait for "Update complete", then turn the goggles off and on again.
 
 > [!NOTE]
-> The menu can be slow for a second on the first start after an update. It should be gone on the next start.
+> The menu can be laggy for a second on the first start after an update. It should be smooth on the next start.
 
 To go back, install an official BoxPro firmware the same way.
 
-The start screen puts one small file into the goggles' system, `/etc/init.d/rc.log`. It stays there when you go back,
-but doesn't do anything then.
+> [!NOTE]
+> The start screen puts one small file into the goggles' file system, `/etc/init.d/rc.log`. This file stays behind if you switch to another firmware, but shouldn't affect anything.
 
 ### It says "Chip failed"
 
@@ -154,20 +149,15 @@ fi
 
 Delete `develop.sh` to go back to the installed version.
 
-### Release
-
-```sh
-git tag 1.0.0
-git push origin 1.0.0
-```
-
-GitHub builds the firmware and puts it on the releases page. Every push to `main` is built too, those files are on the
-[Actions](https://github.com/0x1bd/kvhdz-firmware/actions) page.
-
 ## Credits
 
 - [HDZero Goggle](https://github.com/hd-zero/hdzero-goggle) and everyone who worked on it
+- [Ripples](https://github.com/LVTY-AI/hdzero-goggle) for inspiration
 
 ## License
 
 [MIT](LICENSE)
+
+---
+
+A lot of the code was written with the help of AI. I test it on my own goggles.
