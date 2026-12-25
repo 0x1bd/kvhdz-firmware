@@ -51,6 +51,12 @@ int aduc_read_voltage() {
     //  LOGI("ADUC: %x %x", vh,vl);
 
     if (getHwRevision() == HW_REV_UNKNOWN) {
+        // a single failed read must not select the wrong ADC
+        for (int i = 0; i < 5 && vl == 0 && vh == 0; i++) {
+            usleep(10000);
+            vl = I2C_Read(ADDR_FPGA, 0x12);
+            vh = I2C_Read(ADDR_FPGA, 0x13);
+        }
         if ((vl == 0) && (vh == 0)) {
             setHwRevision(HW_REV_1);
         } else {

@@ -16,9 +16,24 @@ sys_battery_t g_battery;
 // A level is only left once the voltage recovers by this much
 #define LEVEL_HYSTERESIS_MV 30
 
+// The goggles can't run below this, so it's a failed read
+#define MIN_VALID_MV 3000
+// Failed reads in a row until they are shown, about 5 s
+#define MAX_FAILED_READS 10
+
+static bool cells_known;
+
+// The two bytes are read separately, a single value can be far off
+static int read_stable_voltage() {
+    const int a = read_voltage(), b = read_voltage(), c = read_voltage();
+    return LV_MAX(LV_MIN(a, b), LV_MIN(LV_MAX(a, b), c));
+}
+
 static int battery_detect_type() {
+    const int mv = read_stable_voltage();
+    cells_known = mv >= MIN_VALID_MV;
     // Fewest cells that can hold this voltage
-    int cells = (read_voltage() + CELL_FULL_MV - 1) / CELL_FULL_MV;
+    int cells = (mv + CELL_FULL_MV - 1) / CELL_FULL_MV;
     if (cells < CELL_MIN_COUNT)
         return CELL_MIN_COUNT;
     if (cells > CELL_MAX_COUNT)
@@ -35,6 +50,7 @@ void battery_init() {
         break;
     case SETTING_POWER_CELL_COUNT_MODE_MANUAL:
         g_battery.type = g_setting.power.cell_count;
+        cells_known = true;
         break;
     }
 }
@@ -51,7 +67,17 @@ static battery_level_t battery_level_at(int cell_volt) {
 }
 
 void battery_update() {
-    g_battery.voltage = read_voltage();
+    static int failed = 0;
+    const int mv = read_stable_voltage();
+    if (mv >= MIN_VALID_MV) {
+        failed = 0;
+        if (!cells_known)
+            battery_init();
+    } else if (failed < MAX_FAILED_READS) {
+        failed++;
+        return;
+    }
+    g_battery.voltage = mv;
 
     if (g_battery.type == 0) {
         g_battery.level = BATTERY_LEVEL_LOW;
