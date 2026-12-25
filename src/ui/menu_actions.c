@@ -338,14 +338,14 @@ static bool is_firmware(const char *name) {
     return !strncmp(name, FIRMWARE_PREFIX, strlen(FIRMWARE_PREFIX)) && dot && !strcmp(dot, ".bin") && strlen(name) < sizeof(firmware[0]);
 }
 
-// HDZERO_BOXPRO-77-211-9.6.0-a24c6ad.bin -> 9.6.0-a24c6ad
+// HDZERO_BOXPRO-kvxd-1.0.0.bin -> kvxd-1.0.0, HDZERO_BOXPRO-77-211-9.6.0.bin -> 9.6.0
 static void firmware_name(const char *file, char *buf, int len) {
     int rx, va, start = 0;
     const char *s = file + strlen(FIRMWARE_PREFIX);
     if (sscanf(s, "-%d-%d-%n", &rx, &va, &start) == 2 && start)
         s += start;
-    else
-        s = file;
+    else if (*s == '-')
+        s++;
     snprintf(buf, len, "%.*s", (int)(strrchr(s, '.') - s), s);
 }
 
@@ -449,12 +449,15 @@ void install_firmware(void) {
 }
 
 void text_version(char *buf, int len, int value) {
-    static sys_version_t version;
-    static bool known = false;
-    if (!known)
-        generate_current_version(&version);
-    known = true;
-    snprintf(buf, len, "%d.%d.%d%s%s", version.app_major, version.app_minor, version.app_patch, version.commit[0] ? "-" : "", version.commit);
+    static char version[32] = "";
+    if (!version[0]) {
+        FILE *f = fopen("/mnt/app/version", "r");
+        if (!f || fscanf(f, "%31s", version) != 1)
+            strcpy(version, "Unknown");
+        if (f)
+            fclose(f);
+    }
+    snprintf(buf, len, "%s", version);
 }
 
 static menu_result_t do_reset(void) {
