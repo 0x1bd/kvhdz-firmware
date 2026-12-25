@@ -5,8 +5,8 @@ Custom firmware for the HDZero BoxPro. Based on the official
 
 ![Main menu](docs/images/menu.png)
 
-Only tested on a normal BoxPro. The BoxPro+ will probably work, but there is no menu for Wi-Fi and ELRS binding.
-Goggle 1 and 2 still build with the old menu, never tried them though.
+Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi and ELRS binding.
+Goggle 1 and 2 still build with the old menu, but that's untested too.
 
 **This is unofficial, flash it at your own risk.** Keep an official firmware file around so you can go back.
 
