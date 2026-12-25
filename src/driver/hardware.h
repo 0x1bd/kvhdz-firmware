@@ -89,6 +89,7 @@ void HDZero_Close();
 void Source_HDMI_in();
 void Source_AV(bool is_av_in);
 void Display_UI_init();
+void splash_stop(void); // BoxPro only
 void Display_UI();
 
 void Display_720P90(int mode);

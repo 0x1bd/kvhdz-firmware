@@ -20,6 +20,9 @@ function config_uart_vdpo()
 	setup_uart
 	insmod_all
 
+	# the start screen has already done the rest
+	[ -e /tmp/splash.pid ] && [ -e /dev/fb0 ] && return
+
 	dispw -x
 
 	if [ $PLATFORM == "HDZGOGGLE" ]; then
@@ -31,9 +34,43 @@ function config_uart_vdpo()
 	fi
 }
 
+# The system runs rc.log long before this script, if there is one
+function install_splash()
+{
+	local file=/etc/init.d/rc.log
+	local line='[ -x /mnt/app/script/splash.sh ] && /mnt/app/script/splash.sh > /dev/null 2>&1 &'
+
+	[ -e $file ] && return
+	# a half written file would stop the system from starting
+	echo "$line" > $file.new && sync && [ "$(cat $file.new)" == "$line" ] && mv $file.new $file
+	sync
+}
+
+function start_splash()
+{
+	if [ -e /mnt/extsd/HDZBOXPRO_VA.bin ]; then
+		# the video chip gets a new file and restarts, the application has to set it up again
+		[ -e /tmp/splash.pid ] && kill -9 $(cat /tmp/splash.pid)
+		rm -f /tmp/splash.pid
+	elif [ ! -e /tmp/splash.pid ]; then
+		/mnt/app/script/splash.sh > /dev/null 2>&1 &
+	fi
+	install_splash
+}
+
 function write_flashes()
 {
+	# the chips restart after getting a new file
+	RESTARTED=$(ls /mnt/extsd/HDZBOXPRO_VA.bin /mnt/extsd/HDZBOXPRO_RX.bin 2> /dev/null)
 	/mnt/app/script/write_flashes.sh
+}
+
+function load_sensors()
+{
+	insmod /mnt/app/ko/mcp3021.ko
+	usleep 2000
+	insmod /mnt/app/ko/nct75.ko
+	usleep 2000
 }
 
 function beep()
@@ -75,6 +112,10 @@ echo "0 4 1 7">/proc/sys/kernel/printk
 #config UART and VDPO
 config_uart_vdpo
 
+if [ $PLATFORM == "HDZBOXPRO" ]; then
+	start_splash
+fi
+
 #check boot&os file, update if exist
 update_boot
 
@@ -82,11 +123,17 @@ update_boot
 write_flashes
 
 #load driver 
-sleep 1
-insmod /mnt/app/ko/mcp3021.ko
-usleep 2000
-insmod /mnt/app/ko/nct75.ko
-usleep 2000
+if [ $PLATFORM != "HDZBOXPRO" ] || [ -n "$RESTARTED" ]; then
+	sleep 1
+fi
+load_sensors
+# the drivers look for their sensor only once, the fan needs the temperature
+if [ $PLATFORM == "HDZBOXPRO" ] && [ ! -e /sys/bus/iio/devices/iio:device0 ]; then
+	sleep 1
+	rmmod nct75
+	rmmod mcp3021
+	load_sensors
+fi
 
 #set Microphone Bias Control Register
 aww 0x050967c0 0x110e6100

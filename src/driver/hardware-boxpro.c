@@ -3,6 +3,7 @@
 #if HDZBOXPRO
 
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,9 +30,11 @@
 #include "minIni.h"
 #include "msp_displayport.h"
 #include "screen.h"
+#include "splash/splash.h"
 #include "tp2825.h"
 #include "uart.h"
 #include "ui/ui_porting.h"
+#include "util/filesystem.h"
 #include "util/system.h"
 
 /////////////////////////////////////////////////////////////////////////
@@ -580,9 +583,40 @@ void Display_Pattern(int enable, uint8_t mode, uint8_t speed) {
     pthread_mutex_unlock(&hardware_mutex);
 }
 
+static bool splash_was_on;
+
+void splash_stop(void) {
+    int pid = 0;
+    FILE *file = fopen(SPLASH_PID_FILE, "r");
+    if (!file)
+        return;
+    if (fscanf(file, "%d", &pid) != 1)
+        pid = 0;
+    fclose(file);
+    unlink(SPLASH_PID_FILE);
+
+    // it ends on its own if the start takes too long
+    splash_was_on = fs_file_exists(SPLASH_DONE_FILE);
+    if (pid > 1 && !splash_was_on) {
+        kill(pid, SIGTERM);
+        for (int i = 0; i < 400 && !splash_was_on; i++) {
+            usleep(5000);
+            splash_was_on = fs_file_exists(SPLASH_DONE_FILE);
+        }
+        if (!splash_was_on)
+            kill(pid, SIGKILL);
+    }
+    unlink(SPLASH_DONE_FILE);
+}
+
 void Display_UI_init() {
+    // the start screen has already switched the display on
+    const bool is_on = splash_was_on;
+    splash_was_on = false;
+
     g_hw_stat.source_mode = SOURCE_MODE_UI;
-    screen.display(0);
+    if (!is_on)
+        screen.display(0);
     I2C_Write(ADDR_FPGA, 0x8C, 0x00);
 
     MFPGA_Pattern(0, 0, 0);
@@ -592,13 +626,15 @@ void Display_UI_init() {
     I2C_Write(ADDR_FPGA, 0x80, 0x00);
     I2C_Write(ADDR_FPGA, 0x84, 0x11);
 
-    system_exec("dispw -s vdpo 720p90");
+    if (!is_on)
+        system_exec("dispw -s vdpo 720p90");
     g_hw_stat.vdpo_tmg = VDPO_TMG_720P90;
     Display_VO_SWITCH(0);
 
     pclk_phase_set(VIDEO_SOURCE_MENU_UI);
 
-    screen.display(1);
+    if (!is_on)
+        screen.display(1);
     system_exec("aww 0x06542018 0x00000044"); // disable horizontal chroma FIR filter.
 }
 

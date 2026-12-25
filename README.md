@@ -33,6 +33,8 @@ Goggle 1 and 2 still build with the old menu, but that's untested too.
 - Short messages on screen, like `Recording started` or `SD card full`
 - Channel, voltage, recording time and signal in a strip at the top while flying
 - The battery warning gets stronger the emptier the battery is
+- Own start screen with a loading bar, and the menu is ready sooner. The white HDZERO logo still shows for the first
+  few seconds
 
 You can pick what the strip shows and move it in `OSD` > `Goggle info`. Press the dial while flying to hide it, warnings
 still show up.
@@ -81,6 +83,9 @@ you're on.
 > The menu can be slow for a second on the first start after an update. It should be gone on the next start.
 
 To go back, install an official BoxPro firmware the same way.
+
+The start screen puts one small file into the goggles' system, `/etc/init.d/rc.log`. It stays there when you go back,
+but doesn't do anything then.
 
 ### It says "Chip failed"
 

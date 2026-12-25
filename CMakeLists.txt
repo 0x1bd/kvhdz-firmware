@@ -166,6 +166,32 @@ if(NOT EMULATOR_BUILD)
 		softwinner
 	)
 
+	# start screen
+	if(HDZ_BOXPRO)
+		add_executable(splash
+			src/splash/splash.c
+			src/driver/fbtools.c
+			src/driver/gpio.c
+			src/driver/i2c.c
+			src/driver/screen-boxpro.c
+			src/util/filesystem.c
+			src/util/system.c
+		)
+		target_include_directories(splash PRIVATE
+			src
+			src/core
+			src/driver
+		)
+		target_link_libraries(splash PRIVATE
+			${STANDARD_LIBRARIES}
+
+			log
+			lvgl
+		)
+		set(SPLASH splash)
+		set(COPY_SPLASH COMMAND cp splash ${OS_APP_PATH})
+	endif()
+
 	# rtspLive application
 	file(GLOB SRC_FILES_RTSPLIVE "src/rtspLive/*.cpp" "src/rtspLive/*.hh")
 	file(GLOB SRC_FILES_RTSPLIVE_STREAM "src/rtspLive/stream/*.c" "src/rtspLive/stream/*.h")
@@ -207,10 +233,11 @@ if(NOT EMULATOR_BUILD)
 		COMMAND cp record ${CMAKE_CURRENT_BINARY_DIR}/out/
 		COMMAND cp rtspLive ${CMAKE_CURRENT_BINARY_DIR}/out/
 		COMMAND cp ${PROJECT_NAME} ${OS_APP_PATH}
+		${COPY_SPLASH}
 		COMMAND cp record ${RECORD_APP_PATH}
 		COMMAND cp rtspLive ${RECORD_APP_PATH}
 		COMMAND cd ${CMAKE_CURRENT_BINARY_DIR} && ./mkapp/mkapp_ota.sh
-		DEPENDS MKAPP ${PROJECT_NAME} record rtspLive
+		DEPENDS MKAPP ${PROJECT_NAME} record rtspLive ${SPLASH}
 	)
 	add_custom_target(${PROJECT_NAME}-OTA ALL
 		DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/out/${PROJECT_NAME}

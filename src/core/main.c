@@ -231,6 +231,7 @@ int main(int argc, char *argv[]) {
 #ifdef HDZBOXPRO
     g_source_info.source = start_source();
     menu_init();
+    splash_stop();
     if (starts_with_video())
         ui_fill(0xFF000000, 0, DISP_VER_RES_HD);
     else
