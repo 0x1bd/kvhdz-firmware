@@ -284,12 +284,12 @@ static void draw_items(float hidden) {
 
     for (int i = 0; i < visible_count; i++) {
         const menu_item_t *m = visible[i];
-        const float d = i - (level ? position : 0);
+        const float d = i - position;
         float away, y = row_y(d, &away);
         if (d <= -4 || d >= 4)
             continue;
         if (!level)
-            away = i ? 1 : 0, y -= i ? 0 : 8;
+            away = i != item, y -= i == item ? 8 : 0;
 
         // the edited entry moves to the left, the others make room
         const bool on = away < .5f, edited = i == item && level;
@@ -705,7 +705,6 @@ static void press(void) {
         return;
     }
     if (!level) {
-        open_list();
         level = 1;
         return;
     }
@@ -764,6 +763,8 @@ static void back(void) {
     } else if (level) {
         if (!row)
             cursor = tuned_index();
+        else if (!g_setting.menu.remember_place)
+            open_list();
         level--;
     } else {
         menu_show_channels();

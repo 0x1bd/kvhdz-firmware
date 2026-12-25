@@ -91,7 +91,7 @@ const setting_t g_setting_defaults = {
         .no_dial = 0,
     },
     .menu = {
-        .remember_place = false,
+        .remember_place = true,
     },
     .osd = {
         .orbit = 2,
