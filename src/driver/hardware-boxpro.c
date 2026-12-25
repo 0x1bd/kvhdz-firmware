@@ -535,6 +535,7 @@ void Display_HDZ_t(int mode, int is_43) {
     DM5680_SetFPS(mode);
     MFPGA_HDZ_VTMG(mode, is_43);
 
+    g_hw_stat.hdz_mode = mode;
     g_hw_stat.source_mode = SOURCE_MODE_HDZERO;
     Display_VO_SWITCH(1);
     screen.display(1);
@@ -632,7 +633,6 @@ void HDZero_Close() {
 
 int HDZERO_detect() // return = 1: vtmg to V536 changed
 {
-    static video_resolution_t cam_mode_last = VR_720P60;
     static uint8_t cam_4_3_last = 0;
     int ret = 0;
 
@@ -640,14 +640,14 @@ int HDZERO_detect() // return = 1: vtmg to V536 changed
 
     if (g_hw_stat.source_mode == SOURCE_MODE_HDZERO) {
 
-        if (cam_mode_last != CAM_MODE) { // Camera mode changed
-            LOGI("CAM_mode: %d->%d", cam_mode_last, CAM_MODE);
+        const video_resolution_t mode = CAM_MODE;
+        if (g_hw_stat.hdz_mode != mode) { // Camera mode changed
+            LOGI("CAM_mode: %d->%d", g_hw_stat.hdz_mode, mode);
 
             // 1. Change fps
-            Display_HDZ_t(CAM_MODE, cam_4_3);
-            dvr_update_vi_conf(CAM_MODE);
+            Display_HDZ_t(mode, cam_4_3);
+            dvr_update_vi_conf(mode);
             system_script(REC_STOP_LIVE);
-            cam_mode_last = CAM_MODE;
             ret = 1;
         }
 
@@ -815,23 +815,19 @@ int AV_in_detect() // return = 1: vtmg to V536 changed
             hold = false;
             TP2825_Set_Hold(false, false);
             g_hw_stat.av_pal_w = g_hw_stat.av_pal_w ? 0 : 1;
+            g_hw_stat.av_pal[g_hw_stat.is_av_in] = g_hw_stat.av_pal_w;
             g_hw_stat.av_valid[g_hw_stat.is_av_in] = 0;
 
             TP2825_Switch_Mode(g_hw_stat.av_pal_w);
             AV_Mode_Switch(g_hw_stat.av_pal_w);
             // LOGI("Switch mode:%d", g_hw_stat.av_pal_w);
 
-            if (g_hw_stat.av_pal)
-                I2C_Write(ADDR_FPGA, 0x80, 0x10);
-            else
-                I2C_Write(ADDR_FPGA, 0x80, 0x00);
-
             ret = 1;
 
             g_setting.source.analog_format = g_hw_stat.av_pal_w;
             ini_putl("source", "analog_format", g_setting.source.analog_format, SETTING_INI);
 
-            LOGI("AV_in_detect -- switch: av_pal = %d,  rdat = %02x\n", g_hw_stat.av_pal, rdat);
+            LOGI("AV_in_detect -- switch: av_pal = %d,  rdat = %02x\n", g_hw_stat.av_pal_w, rdat);
         } else {
             int vloss, h_lock, vh_lock;
             vloss = ((rdat & 0x80) == 0x80);

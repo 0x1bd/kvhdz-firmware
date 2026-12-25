@@ -59,6 +59,7 @@ typedef struct {
 
     // hdzero
     int hdz_bw; // 0=27MHz; 1=17MHz
+    int hdz_mode; // camera mode the display is set to
     int hdzero_open;
     int m0_open;
 
