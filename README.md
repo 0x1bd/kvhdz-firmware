@@ -8,6 +8,8 @@ Custom firmware for the HDZero BoxPro. Based on the official
 Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi and ELRS binding.
 Goggle 1 and 2 still build with the old menu, but that's untested too.
 
+**[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)** and see [how to install it](#install).
+
 **This is unofficial, flash it at your own risk.** Keep an official firmware file around so you can go back.
 
 ## Features
@@ -29,8 +31,11 @@ Goggle 1 and 2 still build with the old menu, but that's untested too.
 - Shows which channels are in use
 - Video list with previews. You can play, mark and delete recordings
 - Short messages on screen, like `Recording started` or `SD card full`
-- Channel, voltage, recording time and more in a strip at the top while flying. Pick what you want in `OSD` > `Goggle info`
+- Channel, voltage, recording time and signal in a strip at the top while flying
 - The battery warning gets stronger the emptier the battery is
+
+You can pick what the strip shows and move it in `OSD` > `Goggle info`. Press the dial while flying to hide it, warnings
+still show up.
 
 ### Fixes
 
@@ -53,11 +58,20 @@ Don't want it to scan at every start? Set `System` > `At start` to `Menu` or `Li
 
 Lists open where you left them. Turn off `System` > `Remember place` if you don't like that.
 
+### Signal meter
+
+The signal in the strip can be adjusted to your analog setup in `System` > `Signal meter`. It measures on the analog channel
+you're on.
+
+1. Turn your drone off and select `Drone off`.
+2. Turn it on, keep it close and select `Drone on`.
+
 ## Install
 
-1. Download the `HDZERO_BOXPRO-kvxd-….bin` file from the [latest release](https://github.com/0x1bd/kvhdz-firmware/releases/latest) and copy it to your SD card.
+1. Download the `HDZERO_BOXPRO-kvxd-….bin` file from the
+   [latest release](https://github.com/0x1bd/kvhdz-firmware/releases/latest) and copy it to your SD card. Don't rename it.
 2. Use a charged battery. Don't lose power while it's flashing.
-3. Go to `System` > `Firmware` > `Update` and select the file.
+3. Go to `System` > `Firmware` > `Update` and select the file. On the official firmware it's `Firmware` > `Update Goggle`.
 4. Wait for "Update complete", then turn the goggles off and on again.
 
 > [!NOTE]
@@ -134,7 +148,8 @@ git tag 1.0.0
 git push origin 1.0.0
 ```
 
-GitHub builds the firmware and puts it on the releases page.
+GitHub builds the firmware and puts it on the releases page. Every push to `main` is built too, those files are on the
+[Actions](https://github.com/0x1bd/kvhdz-firmware/actions) page.
 
 ## Credits
 
