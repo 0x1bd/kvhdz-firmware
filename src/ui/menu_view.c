@@ -158,14 +158,14 @@ static const char *channel_state(int i, uint32_t *color) {
     const float v = menu_scan_level(channels[i].number);
     *color = DRAW_LIGHT;
     if (channels[i].number == tuned_number())
-        return "yours";
+        return "Selected";
     if (v < 0)
         return "";
     if (v > .6f) {
         *color = DRAW_RED;
-        return "taken";
+        return "In use";
     }
-    return v > .3f ? "busy" : "free";
+    return v > .3f ? "Weak signal" : "Free";
 }
 
 static bool step(float dt) {

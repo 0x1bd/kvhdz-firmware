@@ -164,23 +164,23 @@ static const menu_item_t source[] = {
 };
 
 static const menu_item_t picture[] = {
-    {LIVE("With live video", APP_STATE_IMS), .shown = has_live_video},
+    {LIVE("Adjust live", APP_STATE_IMS), .shown = has_live_video},
     {NUMBER("Screen", image.oled, "image", "oled", MIN_SCREEN_BRIGHTNESS, MAX_SCREEN_BRIGHTNESS, 1), .shown = menu_is_live, .changed = apply_screen},
     {CHOICE("Filter", image_analog.filter, "image_analog", "filter", "Normal", "Soft", "Sharp", "Range", "Stock"), .shown = is_analog, .changed = apply_filter},
     {NUMBER("Brightness", image_analog.brightness, "image_analog", "brightness", 0, 78, 1), .shown = is_analog, .changed = apply_brightness},
     {NUMBER("Contrast", image_analog.contrast, "image_analog", "contrast", 0, 47, 1), .shown = is_analog, .changed = apply_contrast},
-    {NUMBER("Color", image_analog.saturation, "image_analog", "saturation", 0, 47, 1), .shown = is_analog, .changed = apply_color},
-    {CHOICE("Shape", source.analog_ratio, "source", "analog_ratio", "4:3", "16:9"), .shown = analog_menu},
+    {NUMBER("Saturation", image_analog.saturation, "image_analog", "saturation", 0, 47, 1), .shown = is_analog, .changed = apply_color},
+    {CHOICE("Aspect ratio", source.analog_ratio, "source", "analog_ratio", "4:3", "16:9"), .shown = analog_menu},
     {NUMBER("Brightness", image.brightness, "image", "brightness", 0, 78, 1), .shown = is_digital, .changed = apply_brightness},
     {NUMBER("Contrast", image.contrast, "image", "contrast", 0, 47, 1), .shown = is_digital, .changed = apply_contrast},
-    {NUMBER("Color", image.saturation, "image", "saturation", 0, 47, 1), .shown = is_digital, .changed = apply_color},
+    {NUMBER("Saturation", image.saturation, "image", "saturation", 0, 47, 1), .shown = is_digital, .changed = apply_color},
     {CHOICE("Bandwidth", source.hdzero_bw, "source", "hdzero_bw", "Wide", "Narrow"), .shown = digital_menu},
     {CHOICE("Band", source.hdzero_band, "source", "hdzero_band", "Raceband", "Lowband"), .shown = digital_menu, .saved = save_band},
     {ACTION("Reset picture", reset_picture), .confirm = true},
 };
 
 static const menu_item_t recording[] = {
-    {CHOICE("Start", record.mode_manual, "record", "mode_manual", "Automatic", "By hand")},
+    {CHOICE("Start", record.mode_manual, "record", "mode_manual", "Automatic", "Manual")},
     {SWITCH("With OSD", record.osd, "record", "osd")},
     {SWITCH("Sound", record.audio, "record", "audio")},
     {CHOICE("Sound from", record.audio_source, "record", "audio_source", "Mic", "Line in", "AV in"), .shown = has_sound},
@@ -240,22 +240,22 @@ static const menu_item_t info[] = {
     {SHOWN("Antenna 2", ANT1, "ant1")},
     {SHOWN("Antenna 3", ANT2, "ant2")},
     {SHOWN("Antenna 4", ANT3, "ant3")},
-    {SHOWN("VTX heat", VTX_TEMP, "vtx_temp")},
+    {SHOWN("VTX temp", VTX_TEMP, "vtx_temp")},
     {SHOWN("Latency lock", LATENCY_LOCK, "latency_lock")},
     {SHOWN("Fan", TOPFAN_SPEED, "topfan_speed")},
     {SHOWN("Time", CLOCK_TIME, "clock_time")},
     {SHOWN("Date", CLOCK_DATE, "clock_date")},
     {SHOWN("Low battery", BATTERY_LOW, "battery_low")},
-    {SHOWN("Goggle heat", VRX_TEMP, "vrx_temp")},
+    {SHOWN("Goggle temp", VRX_TEMP, "vrx_temp")},
     {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},
     {.name = "Up, down", .type = MENU_NUMBER, .max = 666, .step = 2, .get = get_row_y, .set = set_row_y, .saved = save_row},
     {ACTION("Reset all", reset_row), .confirm = true},
 };
 
 static const menu_item_t osd[] = {
-    {CHOICE("At start", osd.startup_visibility, "osd", "startup_visibility", "Show", "Hide", "Like last time")},
-    {CHOICE("Shape", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9")},
-    {CHOICE("Orbit", osd.orbit, "osd", "orbit", "Off", "Little", "Much"), .changed = apply_orbit},
+    {CHOICE("At start", osd.startup_visibility, "osd", "startup_visibility", "Show", "Hide", "Last")},
+    {CHOICE("Aspect ratio", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9")},
+    {CHOICE("Orbit", osd.orbit, "osd", "orbit", "Off", "Low", "High"), .changed = apply_orbit},
     {CHOICE("Voltage", power.osd_display_mode, "power", "osd_display_mode", "Battery", "One cell")},
     {LIVE("Goggle info", APP_STATE_OSD_ELEMENT_PREV), .items = info, .count = COUNT(info), .shown = has_live_video, .at_top = osd_row_is_low},
 };
@@ -263,9 +263,9 @@ static const menu_item_t osd[] = {
 static const menu_item_t battery[] = {
     {CHOICE("Warning", power.warning_type, "power", "warning_type", "Beep", "Message", "Both")},
     {NUMBER("Warn below", power.voltage, "power", "voltage_mv", 2800, 4200, 10), .text = text_volt},
-    {CHOICE("Cells", power.cell_count_mode, "power", "cell_count_mode", "Automatic", "By hand"), .saved = save_cells},
+    {CHOICE("Cells", power.cell_count_mode, "power", "cell_count_mode", "Automatic", "Manual"), .saved = save_cells},
     {NUMBER("Cell count", power.cell_count, "power", "cell_count", CELL_MIN_COUNT, CELL_MAX_COUNT, 1), .shown = cells_are_manual, .saved = save_cells},
-    {NUMBER("Correction", power.calibration_offset, "power", "calibration_offset_mv", -2500, 2500, 10), .text = text_volt, .changed = apply_correction},
+    {NUMBER("Voltage offset", power.calibration_offset, "power", "calibration_offset_mv", -2500, 2500, 10), .text = text_volt, .changed = apply_correction},
 };
 
 static const menu_item_t clock_items[] = {
