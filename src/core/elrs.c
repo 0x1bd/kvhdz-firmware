@@ -83,7 +83,7 @@ static int get_freq_index(uint16_t const freq) {
 }
 
 static uint8_t hdz_ch2index(uint8_t is_lowband, uint8_t ch) {
-    uint8_t chan;
+    uint8_t chan = 0;
     if (is_lowband == SETTING_SOURCES_HDZERO_BAND_RACEBAND) {
         if (ch <= 8) {
             chan = ch - 1 + (4 * 8); // Map R1..8
@@ -96,10 +96,17 @@ static uint8_t hdz_ch2index(uint8_t is_lowband, uint8_t ch) {
         } else if (ch == 12) {
             chan = 3 * 8 + 3; // Map F4
         }
-    } else {
+    } else if (ch <= 8) {
         chan = ch - 1 + 5 * 8; // Map L1..8
     }
     return chan;
+}
+
+// Position in freq_table
+static uint8_t channel_index() {
+    if (g_source_info.source == SOURCE_AV_MODULE)
+        return g_setting.source.analog_channel - 1;
+    return hdz_ch2index(g_setting.source.hdzero_band, g_setting.scan.channel);
 }
 
 static uint8_t hdz_index2ch(uint8_t index) {
@@ -292,11 +299,8 @@ void msp_process_packet() {
         switch (packet.function) {
         case MSP_GET_BAND_CHAN: {
             uint8_t chan = 0;
-            if (g_source_info.source == SOURCE_HDZERO) {
-                chan = hdz_ch2index(g_setting.source.hdzero_band, g_setting.scan.channel);
-            } else if (g_source_info.source == SOURCE_AV_MODULE) {
-                chan = g_setting.scan.channel - 1;
-            }
+            if (g_source_info.source == SOURCE_HDZERO || g_source_info.source == SOURCE_AV_MODULE)
+                chan = channel_index();
             msp_send_packet(MSP_GET_BAND_CHAN, MSP_PACKET_RESPONSE, 1, &chan);
         } break;
         case MSP_SET_BAND_CHAN: {
@@ -312,15 +316,10 @@ void msp_process_packet() {
             }
         } break;
         case MSP_GET_FREQ: {
-            uint8_t ch = 0;
-            uint16_t freq;
+            uint16_t freq = 0;
             uint8_t buf[2];
-            if (g_source_info.source == SOURCE_HDZERO) {
-                ch = hdz_ch2index(g_setting.source.hdzero_band, g_setting.scan.channel) + 1;
-            } else if (g_source_info.source == SOURCE_AV_MODULE) {
-                ch = g_setting.scan.channel;
-            }
-            freq = ch == 0 ? 0 : freq_table[ch - 1];
+            if (g_source_info.source == SOURCE_HDZERO || g_source_info.source == SOURCE_AV_MODULE)
+                freq = freq_table[channel_index()];
             buf[0] = freq & 0xff;
             buf[1] = freq >> 8;
             msp_send_packet(MSP_GET_FREQ, MSP_PACKET_RESPONSE, sizeof(buf), buf);
@@ -376,7 +375,7 @@ void msp_process_packet() {
             break;
         case MSP_GET_RSSI: {
             uint8_t buf[5] = {4, rx_status[0].rx_rssi[0], rx_status[0].rx_rssi[1], rx_status[1].rx_rssi[0], rx_status[1].rx_rssi[1]};
-            msp_send_packet(MSP_GET_VERSION, MSP_PACKET_RESPONSE, sizeof(buf), buf);
+            msp_send_packet(MSP_GET_RSSI, MSP_PACKET_RESPONSE, sizeof(buf), buf);
         } break;
         case MSP_GET_BAT_VOLTS: {
             uint8_t buf[2] = {g_battery.voltage & 0xFF, g_battery.voltage >> 8};
@@ -406,7 +405,7 @@ void msp_process_packet() {
             }
             break;
         case MSP_SET_RTC:
-            if (packet.payload_size > 0) {
+            if (packet.payload_size >= 6) {
                 struct rtc_date rd;
                 rd.year = packet.payload[0] + 1900;
                 rd.month = packet.payload[1] + 1;
@@ -414,7 +413,8 @@ void msp_process_packet() {
                 rd.hour = packet.payload[3];
                 rd.min = packet.payload[4];
                 rd.sec = packet.payload[5];
-                rtc_set_clock(&rd);
+                if (rtc_has_valid_date(&rd) == 0)
+                    rtc_set_clock(&rd);
             }
             break;
         }
@@ -495,29 +495,10 @@ bool elrs_headtracking_enabled() {
 }
 
 void msp_channel_update() {
-    // Channel 1...20 for R1...8, E1, F1, F2 and F4, L1...8
-    uint8_t const ch = g_setting.scan.channel;
-    uint8_t const band = g_setting.source.hdzero_band;
-    uint8_t chan;
-
-    if (ch == 0 || ch > HDZERO_CHANNEL_NUM)
-        return; // Invalid value -> ignore
-    if (band == SETTING_SOURCES_HDZERO_BAND_RACEBAND) {
-        if (ch <= 8) {
-            chan = ch - 1 + (4 * 8); // Map R1..8
-        } else if (ch == 9) {
-            chan = 2 * 8; // Map E1
-        } else if (ch == 10) {
-            chan = 3 * 8; // Map F1
-        } else if (ch == 11) {
-            chan = 3 * 8 + 1; // Map F2
-        } else if (ch == 12) {
-            chan = 3 * 8 + 3; // Map F4
-        }
-    } else {
-        chan = ch - 1 + 5 * 8; // Map L1..8
-    }
-    msp_send_packet(MSP_SET_BAND_CHAN, MSP_PACKET_COMMAND, sizeof(chan), &chan);
+    if (g_source_info.source == SOURCE_HDZERO && (g_setting.scan.channel == 0 || g_setting.scan.channel > HDZERO_CHANNEL_NUM))
+        return;
+    uint8_t const chan = channel_index();
+    msp_send_packet(MSP_SET_BAND_CHAN, MSP_PACKET_COMMAND, sizeof(chan), (uint8_t *)&chan);
     LOGI("MSPv2 MSP_SET_BAND_CHAN %d sent", chan);
 }
 
