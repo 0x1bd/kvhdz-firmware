@@ -582,6 +582,10 @@ failed:
         recCtx->ff = NULL;
     }
     pthread_mutex_unlock(&recCtx->mutex);
+
+    recCtx->stateGo = REC_statStop;
+    record_stop(recCtx);
+    record_saveStatus(recCtx, REC_statusFileError);
     return true;
 }
 
@@ -593,6 +597,10 @@ int vv_onFrame(void *vvPtr, uint8_t *frameData, int frameLen, VencFrameType_e fr
     pthread_mutex_lock(&recCtx->mutex);
 
     FFPack_t *ff = (FFPack_t *)recCtx->ff;
+    if (ff == NULL) {
+        pthread_mutex_unlock(&recCtx->mutex);
+        return 0;
+    }
     int streamIndex = recCtx->nbVideoStreamIndex;
 
     if (recCtx->nbFramesTotal == 0) {
@@ -680,6 +688,10 @@ int aa_onFrame(void *aaPtr, uint8_t *frameData, int frameLen, uint64_t pts, void
     pthread_mutex_lock(&recCtx->mutex);
 
     FFPack_t *ff = (FFPack_t *)recCtx->ff;
+    if (ff == NULL) {
+        pthread_mutex_unlock(&recCtx->mutex);
+        return 0;
+    }
     int streamIndex = recCtx->nbAudioStreamIndex;
 
     if (recCtx->nbAudioFrames == 0) {

@@ -118,13 +118,12 @@ void ffpack_close(FFPack_t* ff)
 {
     LOGD("ff=%p\n", ff);
 
-    //flush all data
-    av_write_frame(ff->ofmtContext, NULL);
-
-    //LOGD("ofmt=%p\n", ff->ofmtContext);
-
-    //Write file trailer
-    av_write_trailer(ff->ofmtContext);
+    // ffmpeg crashes on a trailer without a header
+    if( ff->started )
+    {
+        av_write_frame(ff->ofmtContext, NULL);
+        av_write_trailer(ff->ofmtContext);
+    }
 
     if( ff->ofmtContext != NULL )
     {
@@ -340,6 +339,7 @@ int ffpack_start(FFPack_t* ff)
         ff_printerr("failed: ", ret);
         return ret;
     }
+    ff->started = true;
 
     ffpack_dumpTimebase(ff);
     av_dump_format(ff->ofmtContext, 0, ff->ofmtContext->url, 1);

@@ -52,6 +52,7 @@ typedef struct tagFFPack
     CB_onData   cbOnData;
     void*       cbContext;
     uint64_t    nbTotalSize;
+    bool        started;
 } FFPack_t;
 
 FFPack_t* ffpack_openFile(char* sName, void* context);
