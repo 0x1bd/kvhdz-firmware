@@ -2,6 +2,12 @@
 
 PLATFORM="$(cat /mnt/app/platform)"
 
+# shown by the start screen
+function log_step()
+{
+	echo "start: $1" > /dev/kmsg
+}
+
 function insmod_all()
 {
 	insmod /mnt/app/ko/gpio_keys_hdzero.ko
@@ -109,6 +115,7 @@ function update_boot()
 
 echo "0 4 1 7">/proc/sys/kernel/printk
 
+log_step "buttons and display"
 #config UART and VDPO
 config_uart_vdpo
 
@@ -116,12 +123,17 @@ if [ $PLATFORM == "HDZBOXPRO" ]; then
 	start_splash
 fi
 
+# the start screen must not call this stuck
+touch /tmp/flashing
+log_step "looking for chip files on the SD card"
 #check boot&os file, update if exist
 update_boot
 
 #auto write HDZERO_TX.bin / HDZERO_RX.bin /HDZERO_VA.bin when bootup if they are exist on SD card
 write_flashes
+rm -f /tmp/flashing
 
+log_step "sensors"
 #load driver 
 if [ $PLATFORM != "HDZBOXPRO" ] || [ -n "$RESTARTED" ]; then
 	sleep 1
@@ -138,6 +150,7 @@ fi
 #set Microphone Bias Control Register
 aww 0x050967c0 0x110e6100
 
+log_step "recorder"
 #record process
 source /mnt/app//app/record/record-env.sh
 if [ -e /mnt/extsd/RECORD.log ]; then
@@ -146,6 +159,7 @@ else
 	/mnt/app/app/record/record &
 fi
 
+log_step "SD card log"
 /mnt/app/script/sdstat_log_backup.sh
 
 	#system led
@@ -170,10 +184,15 @@ elif [ -e /mnt/app/services/startup.sh ]; then
 	fi
 fi
 
+log_step "menu"
 #start applicaion
 if [ -e /mnt/extsd/develop.sh ]; then
 	/mnt/extsd/develop.sh
 else
 	# not to the SD card: it would stay in use during the check and block the menu
-	/mnt/app/app/HDZGOGGLE > /dev/null 2>&1 &
+	if [ $PLATFORM == "HDZBOXPRO" ]; then
+		START_LOG=1 /mnt/app/app/HDZGOGGLE >> /tmp/start.log 2>&1 &
+	else
+		/mnt/app/app/HDZGOGGLE > /dev/null 2>&1 &
+	fi
 fi

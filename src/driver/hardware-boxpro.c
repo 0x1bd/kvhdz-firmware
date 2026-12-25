@@ -595,7 +595,6 @@ void splash_stop(void) {
     fclose(file);
     unlink(SPLASH_PID_FILE);
 
-    // it ends on its own if the start takes too long
     splash_was_on = fs_file_exists(SPLASH_DONE_FILE);
     if (pid > 1 && !splash_was_on) {
         kill(pid, SIGTERM);

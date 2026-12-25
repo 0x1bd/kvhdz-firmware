@@ -373,6 +373,9 @@ void settings_load(void) {
     if (g_setting.scan.channel > HDZERO_CHANNEL_NUM) {
         g_setting.scan.channel = 1;
     }
+    if (g_setting.source.hdzero_band > SETTING_SOURCES_HDZERO_BAND_LOWBAND) {
+        g_setting.source.hdzero_band = g_setting_defaults.source.hdzero_band;
+    }
     if (g_setting.source.analog_channel > ANALOG_CHANNEL_NUM) {
         g_setting.source.analog_channel = g_setting_defaults.source.analog_channel;
     }

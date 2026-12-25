@@ -276,6 +276,18 @@ int main(int argc, char *argv[]) {
     // Head alarm
     head_alarm_init();
 
+#ifdef HDZBOXPRO
+    // rc.sh collects the output in memory until here, for the start screen
+    if (getenv("START_LOG")) {
+        const int fd = open("/dev/null", O_WRONLY);
+        if (fd >= 0) {
+            dup2(fd, STDOUT_FILENO);
+            dup2(fd, STDERR_FILENO);
+            close(fd);
+        }
+    }
+#endif
+
     // 10. Execute main loop
     g_init_done = 1;
     for (;;) {

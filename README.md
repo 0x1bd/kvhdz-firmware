@@ -63,6 +63,11 @@ back until you see the channels, then press.
 
 Lists open where you left them. Turn off `System` > `Remember place` if you don't like that.
 
+### If the goggles don't start
+
+Turn the dial or press the button on the start screen to see what they are doing. After 30 seconds they save that to
+the SD card as `start-log.txt`.
+
 ### Signal meter
 
 The signal in the strip can be adjusted to your analog setup in `System` > `Signal meter`. It measures on the analog channel
