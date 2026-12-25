@@ -28,12 +28,10 @@ void save_buttons(void);
 void calibrate_head_tracker(void);
 menu_text_t text_head_tracker, text_position, text_alarm_angle;
 
-extern const char *const thing_names[];
-int get_thing(void), get_thing_shown(void), get_thing_x(void), get_thing_y(void);
-void set_thing(int), set_thing_shown(int), set_thing_x(int), set_thing_y(int);
-void save_thing(void);
-void reset_things(void);
-bool thing_is_low(void);
+int get_row_x(void), get_row_y(void);
+void set_row_x(int), set_row_y(int);
+void save_row(void);
+void reset_row(void);
 
 int get_hour(void), get_min(void), get_day(void), get_month(void), get_year(void);
 void set_hour(int), set_min(int), set_day(int), set_month(int), set_year(int);

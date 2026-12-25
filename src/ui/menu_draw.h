@@ -24,6 +24,7 @@ int draw_text_width(const char *text, int size);
 float draw_text_fit(const char *text, float size, int width);
 void draw_bar(float mid, float top, float bottom, float width, uint32_t color);
 void draw_slab(float x, int y);
+void draw_cut(float x, float end, int y, int h, bool cut_start, uint32_t color); // a part with slab edges, ends at end
 void draw_box(int x, int y, int w, int h, uint32_t color);
 void draw_image(const uint32_t *pixels, int serial, int x, int y, int w, int h, float light); // new serial = new content
 void draw_logo(void);

@@ -18,6 +18,7 @@ typedef enum {
 void menu_init(void);
 bool menu_is_open(void);
 bool menu_is_live(void);
+bool menu_is_at(const void *value); // the item for this setting is selected over the live video
 bool menu_is_editing(void);
 bool menu_takes_keys(void);
 bool menu_owns_screen(void);

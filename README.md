@@ -29,6 +29,7 @@ Goggle 1 and 2 still build with the old menu, but that's untested too.
 - Shows which channels are in use
 - Video list with previews. You can play, mark and delete recordings
 - Short messages on screen, like `Recording started` or `SD card full`
+- Channel, voltage, recording time and more in a strip at the top while flying. Pick what you want in `OSD` > `Goggle info`
 - The battery warning gets stronger the emptier the battery is
 
 ### Fixes

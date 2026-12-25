@@ -185,51 +185,28 @@ void text_alarm_angle(char *buf, int len, int value) {
     snprintf(buf, len, "%d", g_setting.ht.alarm_angle);
 }
 
-// In the order of osd_goggle_element_e
+#define ROW(axis) (*(g_setting.osd.embedded_mode == EMBEDDED_16x9 ? &g_setting.osd.row.mode_16_9.axis : &g_setting.osd.row.mode_4_3.axis))
 
-const char *const thing_names[] = {"Fan", "Latency", "VTX heat", "Goggle heat", "Low battery", "Voltage", "Date", "Time", "Channel",
-                                   "Recording", "Link quality", "Antenna 1", "Antenna 2", "Antenna 3", "Antenna 4", NULL};
-static char *const thing_keys[OSD_GOGGLE_NUM] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
-                                                 "clock_date", "clock_time", "channel", "sd_rec", "vlq", "ant0", "ant1", "ant2", "ant3",
-                                                 "goggle_temp_top", "goggle_temp_left", "goggle_temp_right"};
-static int thing = 0;
+int get_row_x(void) { return ROW(x); }
+int get_row_y(void) { return ROW(y); }
+void set_row_x(int x) { ROW(x) = x; }
+void set_row_y(int y) { ROW(y) = y; }
 
-#define PLACE(axis) (*(g_setting.osd.embedded_mode == EMBEDDED_16x9 ? &g_setting.osd.element[thing].position.mode_16_9.axis \
-                                                                    : &g_setting.osd.element[thing].position.mode_4_3.axis))
-
-int get_thing(void) { return thing; }
-void set_thing(int i) { thing = i; }
-int get_thing_shown(void) { return g_setting.osd.element[thing].show; }
-void set_thing_shown(int on) { g_setting.osd.element[thing].show = on; }
-int get_thing_x(void) { return PLACE(x); }
-int get_thing_y(void) { return PLACE(y); }
-
-void set_thing_x(int x) {
-    PLACE(x) = x;
-    osd_update_element_positions();
+void save_row(void) {
+    settings_put_osd_element_pos_x(&g_setting.osd.row, "row");
+    settings_put_osd_element_pos_y(&g_setting.osd.row, "row");
 }
 
-void set_thing_y(int y) {
-    PLACE(y) = y;
-    osd_update_element_positions();
-}
-
-void save_thing(void) {
-    settings_put_osd_element(&g_setting.osd.element[thing], thing_keys[thing]);
-}
-
-void reset_things(void) {
-    memcpy(g_setting.osd.element, g_setting_defaults.osd.element, sizeof(g_setting.osd.element));
-    for (int i = 0; i < OSD_GOGGLE_NUM; i++)
-        settings_put_osd_element(&g_setting.osd.element[i], thing_keys[i]);
-    osd_update_element_positions();
-}
-
-bool thing_is_low(void) {
-    static bool low = false;
-    const int y = PLACE(y);
-    low = y > (low ? 280 : 440);
-    return low;
+void reset_row(void) {
+    static char *const keys[OSD_GOGGLE_NUM] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
+                                               "clock_date", "clock_time", "channel", "sd_rec", "vlq", "ant0", "ant1", "ant2", "ant3",
+                                               "goggle_temp_top", "goggle_temp_left", "goggle_temp_right"};
+    for (int i = 0; i < OSD_GOGGLE_NUM; i++) {
+        g_setting.osd.element[i].show = g_setting_defaults.osd.element[i].show;
+        settings_put_osd_element_shown(g_setting.osd.element[i].show, keys[i]);
+    }
+    g_setting.osd.row = g_setting_defaults.osd.row;
+    save_row();
 }
 
 static struct rtc_date draft, loaded;

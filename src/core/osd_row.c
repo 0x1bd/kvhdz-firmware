@@ -1,0 +1,193 @@
+#include "core/osd_row.h"
+
+#ifdef HDZBOXPRO
+
+#include <stdio.h>
+#include <string.h>
+
+#include "core/app_state.h"
+#include "core/battery.h"
+#include "core/common.hh"
+#include "core/dvr.h"
+#include "core/msp_displayport.h"
+#include "core/osd.h"
+#include "core/settings.h"
+#include "driver/dm5680.h"
+#include "driver/fans.h"
+#include "driver/hardware.h"
+#include "driver/nct75.h"
+#include "driver/rtc.h"
+#include "driver/rtc6715.h"
+#include "ui/menu_draw.h"
+#include "ui/menu_hud.h"
+#include "ui/menu_view.h"
+#include "ui/page_common.h"
+
+#define ALERT        0xFF4646 // DRAW_RED is too dark for text
+#define UPDATE_MS    500
+#define HDZERO_SCALE (40.f / MENU_HUD_H) // the OSD of the drone starts at y 40
+
+static uint32_t pixels[MENU_HUD_W * MENU_HUD_H];
+static lv_img_dsc_t picture = {.header.cf = LV_IMG_CF_TRUE_COLOR, .data = (const uint8_t *)pixels};
+static lv_obj_t *image;
+
+void osd_row_create(lv_obj_t *parent) {
+    image = lv_img_create(parent);
+    lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
+}
+
+static const setting_osd_goggle_element_position_t *place(void) {
+    return g_setting.osd.embedded_mode == EMBEDDED_16x9 ? &g_setting.osd.row.mode_16_9 : &g_setting.osd.row.mode_4_3;
+}
+
+bool osd_row_is_low(void) {
+    static bool low = false;
+    low = place()->y > (low ? 280 : 440);
+    return low;
+}
+
+// What has nothing to show is still visible while it is selected in the menu.
+static bool wanted(osd_goggle_element_e element, bool has_value) {
+    const bool *show = &g_setting.osd.element[element].show;
+    return *show && (has_value || menu_is_at(show));
+}
+
+static int signal_percent(void) {
+    const int low = g_setting.analog_rssi.calib_min, high = g_setting.analog_rssi.calib_max;
+    if (high <= low)
+        return 0;
+    const int percent = (rtc6715.rssi - low) * 100 / (high - low);
+    return (LV_CLAMP(0, percent, 100) + 2) / 5 * 5;
+}
+
+static void add_battery(hud_t *hud, bool visible, bool warn) {
+    const bool per_cell = g_setting.power.osd_display_mode == SETTING_POWER_OSD_DISPLAY_MODE_CELL;
+    const int mv = battery_get_millivolts(per_cell);
+    char volt[16];
+    if (per_cell)
+        snprintf(volt, sizeof(volt), "%d.%02dV/C", mv / 1000, mv % 1000 / 10);
+    else
+        snprintf(volt, sizeof(volt), "%d.%dV", mv / 1000, mv % 1000 / 100);
+
+    if (warn)
+        menu_hud_warning(hud, "Low battery %s", volt);
+    else if (visible && wanted(OSD_GOGGLE_BATTERY_VOLTAGE, true))
+        menu_hud_item(hud, battery_is_low() ? ALERT : battery_get_color(DRAW_WHITE), "%s", volt);
+}
+
+static void add_recording(hud_t *hud) {
+    static bool was_recording = false;
+    static uint32_t since;
+    if (dvr_is_recording && !was_recording)
+        since = lv_tick_get();
+    was_recording = dvr_is_recording;
+
+    const bool no_card = !g_sdcard_enable || !g_sdcard_ready;
+    if (!wanted(OSD_GOGGLE_SD_REC, no_card || dvr_is_recording))
+        return;
+    const int s = dvr_is_recording ? lv_tick_elaps(since) / 1000 : 0;
+    if (no_card)
+        menu_hud_item(hud, DRAW_WHITE, "No SD card");
+    else if (s < 3600)
+        menu_hud_item(hud, DRAW_WHITE, "REC %d:%02d", s / 60, s % 60)->changing = true;
+    else
+        menu_hud_item(hud, DRAW_WHITE, "REC %d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)->changing = true;
+}
+
+static void add_reception(hud_t *hud, bool hdzero, bool analog) {
+    if (analog && wanted(OSD_GOGGLE_VLQ, true))
+        menu_hud_item(hud, DRAW_LIGHT, "Signal %d%%", signal_percent())->changing = true;
+    else if (wanted(OSD_GOGGLE_VLQ, hdzero))
+        menu_hud_item(hud, DRAW_LIGHT, "Signal %d/8", rx_status[0].rx_valid || rx_status[1].rx_valid ? LV_MIN(link_quality, 8) : 0);
+
+    int level[4], bars = 0;
+    for (int i = 0; i < 4; i++)
+        if (wanted(OSD_GOGGLE_ANT0 + i, hdzero))
+            level[bars++] = RSSI2Ant(rx_status[i / 2].rx_rssi[!(i % 2)]) - 1;
+    if (bars) {
+        hud_item_t *item = menu_hud_item(hud, DRAW_LIGHT, "Ant");
+        item->bars = bars;
+        memcpy(item->level, level, sizeof(level));
+    }
+
+    const bool has_temp = hdzero && vtxTempInfo & 0x80;
+    if (wanted(OSD_GOGGLE_VTX_TEMP, has_temp)) {
+        const int heat = has_temp ? LV_CLAMP(1, vtxTempInfo & 0xF, 8) : 1;
+        menu_hud_item(hud, heat == 8 ? ALERT : heat == 7 ? 0xFF8000
+                                                         : DRAW_LIGHT,
+                      "VTX heat %d/8", heat);
+    }
+}
+
+static void add_clock(hud_t *hud) {
+    char date[32], time[32], format[8];
+    rtc_get_clock_osd_str(date, sizeof(date), time, sizeof(time), format, sizeof(format));
+    char *seconds = strrchr(time, ':');
+    if (seconds && seconds != strchr(time, ':'))
+        *seconds = 0;
+    if (wanted(OSD_GOGGLE_CLOCK_TIME, true))
+        menu_hud_item(hud, DRAW_LIGHT, format[0] && format[0] != ' ' ? "%s %s" : "%s", time, format);
+    if (wanted(OSD_GOGGLE_CLOCK_DATE, true))
+        menu_hud_item(hud, DRAW_LIGHT, "%s", date);
+}
+
+static void collect(hud_t *hud) {
+    const bool preview = g_app_state == APP_STATE_OSD_ELEMENT_PREV;
+    const bool hdzero = g_source_info.source == SOURCE_HDZERO, analog = g_source_info.source == SOURCE_AV_MODULE;
+    const bool visible = preview || g_setting.osd.is_visible;
+
+    memset(hud, 0, sizeof(*hud));
+    hud->x = place()->x;
+    hud->scale = hdzero ? HDZERO_SCALE : 1;
+
+    if (channel_osd_mode & 0x80)
+        snprintf(hud->front, sizeof(hud->front), "To %s?", channel2str(hdzero, g_setting.source.hdzero_band, channel_osd_mode & 0x7F));
+    else if (visible && (hdzero || analog) && wanted(OSD_GOGGLE_CHANNEL, true))
+        snprintf(hud->front, sizeof(hud->front), "%s",
+                 channel2str(hdzero, g_setting.source.hdzero_band, (hdzero ? g_setting.scan.channel : g_setting.source.analog_channel) & 0x7F));
+
+    const bool low = battery_is_low() && g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
+    add_battery(hud, visible, wanted(OSD_GOGGLE_BATTERY_LOW, low));
+    if (visible) {
+        add_recording(hud);
+        add_reception(hud, hdzero, analog);
+        if (wanted(OSD_GOGGLE_LATENCY_LOCK, g_latency_locked))
+            menu_hud_item(hud, DRAW_LIGHT, "Locked");
+        if (wanted(OSD_GOGGLE_TOPFAN_SPEED, true))
+            menu_hud_item(hud, DRAW_LIGHT, "Fan %d", fan_speed.top);
+        add_clock(hud);
+        if (g_setting.storage.selftest && wanted(OSD_GOGGLE_TEMP_TOP, true))
+            menu_hud_item(hud, DRAW_LIGHT, "T:%d-%d", fan_speed.top, g_temperature.top / 10);
+    }
+    if (wanted(OSD_GOGGLE_VRX_TEMP, g_temperature.is_overheat))
+        menu_hud_warning(hud, "Goggles too hot");
+}
+
+void osd_row_update(void) {
+    static hud_t shown;
+    static uint32_t drawn_at;
+    static int left;
+    hud_t hud;
+
+    collect(&hud);
+    const bool urgent = hud.count != shown.count || hud.warning_count != shown.warning_count || hud.x != shown.x ||
+                        hud.scale != shown.scale || strcmp(hud.front, shown.front);
+    if (urgent || (memcmp(&hud, &shown, sizeof(hud)) && lv_tick_elaps(drawn_at) >= UPDATE_MS)) {
+        const hud_area_t area = menu_hud_draw(pixels, &hud);
+        shown = hud;
+        drawn_at = lv_tick_get();
+        left = area.x;
+        if (area.w) {
+            picture.header.w = area.w, picture.header.h = area.h;
+            picture.data_size = area.w * area.h * 4;
+            lv_img_set_src(image, &picture);
+            lv_obj_clear_flag(image, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
+        }
+        lv_obj_invalidate(image);
+    }
+    lv_obj_set_pos(image, left, place()->y);
+}
+
+#endif

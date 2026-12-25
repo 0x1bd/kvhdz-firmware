@@ -10,6 +10,8 @@ extern "C" {
 
 #include "core/app_state.h"
 
+#define MENU_LIST_MAX 24
+
 typedef enum {
     MENU_CHOICE,
     MENU_NUMBER,

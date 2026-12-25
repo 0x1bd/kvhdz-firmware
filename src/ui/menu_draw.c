@@ -37,6 +37,7 @@ void draw_background(uint32_t color) {
 typedef enum { NONE,
                BAR,
                SLAB,
+               CUT,
                TEXT,
                BOX,
                IMAGE,
@@ -162,6 +163,33 @@ static void draw_moving_text(const item_t *it, int x1, int y1, int x2, int y2) {
     }
 }
 
+// edge of the slab
+static const float ey[4] = {0, 52, 56, 112}, ex[4] = {34, 14, 44, 0};
+
+static float edge_at(float v) {
+    const int s = v < 52 ? 0 : v < 56 ? 1
+                                      : 2;
+    return ex[s] + (ex[s + 1] - ex[s]) * (v - ey[s]) / (ey[s + 1] - ey[s]);
+}
+
+static void draw_cut_part(const item_t *it, int x1, int y1, int x2, int y2) {
+    const float zoom = it->h / 112.f, from = it->fx / 16.f, to = it->fw / 16.f;
+    for (int y = y1; y < y2; y++) {
+        float e[4];
+        for (int k = 0; k < 4; k++)
+            e[k] = edge_at((y - it->y + (k + .5f) / 4) / zoom) * zoom;
+        for (int x = x1; x < x2; x++) {
+            float a = 0;
+            for (int k = 0; k < 4; k++) {
+                const float left = it->size ? from + e[k] : from;
+                a += LV_CLAMP(0, x + 1 - left, 1) * LV_CLAMP(0, to + e[k] - x, 1);
+            }
+            if (a > 0)
+                buf[y * SW + x] = blend(buf[y * SW + x], it->color, (uint32_t)(a * 64));
+        }
+    }
+}
+
 static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
     int x1 = LV_MAX(cx, it->x), y1 = LV_MAX(cy, it->y), x2 = LV_MIN(cx2, it->x + it->w), y2 = LV_MIN(cy2, it->y + it->h);
     if (it->kind == NONE || x1 >= x2 || y1 >= y2)
@@ -179,8 +207,9 @@ static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
                 buf[y * SW + x] = a >= 1 ? c : blend(buf[y * SW + x], c, (uint32_t)(a * 256));
             }
         }
+    } else if (it->kind == CUT) {
+        draw_cut_part(it, x1, y1, x2, y2);
     } else if (it->kind == SLAB) {
-        static const float ey[4] = {0, 52, 56, 112}, ex[4] = {34, 14, 44, 0};
         for (int y = y1; y < y2; y++) {
             float e[2];
             for (int k = 0; k < 2; k++) {
@@ -299,6 +328,11 @@ void draw_bar(float mid, float top, float bottom, float w, uint32_t c) {
 void draw_slab(float x, int y) {
     item_t *i = put(SLAB, (int)x - 1, y, SW - (int)x + 1, DRAW_SLAB_H, DRAW_RED);
     i->fx = (int)(x * 16);
+}
+
+void draw_cut(float x, float end, int y, int h, bool cut_start, uint32_t color) {
+    item_t *i = put(CUT, (int)x, y, (int)ceilf(end + h * .4f) - (int)x + 1, h, color);
+    i->fx = (int)lroundf(x * 16), i->fw = (int)lroundf(end * 16), i->size = cut_start;
 }
 
 void draw_box(int x, int y, int w, int h, uint32_t color) {
@@ -426,13 +460,19 @@ void draw_commit(bool all, int top, int bottom) {
 
 void draw_to(uint32_t *pixels, int x, int y, int w, int h, uint32_t color) {
     draw_slot(MAX_ITEMS);
+    for (int j = 0; j < h; j++)
+        memcpy(&pixels[j * w], &buf[(y + j) * SW + x], w * 4);
     for (int j = y; j < y + h; j++)
         for (int i = x; i < x + w; i++)
             buf[j * SW + i] = 0xFF000000 | color;
     for (int k = 0; k < MAX_ITEMS; k++)
         draw_item(&items[cur_list][k], x, y, x + w, y + h);
-    for (int j = 0; j < h; j++)
-        memcpy(&pixels[j * w], &buf[(y + j) * SW + x], w * 4);
+    for (int j = 0; j < h; j++) {
+        uint32_t kept[SW], *row = &buf[(y + j) * SW + x];
+        memcpy(kept, &pixels[j * w], w * 4);
+        memcpy(&pixels[j * w], row, w * 4);
+        memcpy(row, kept, w * 4);
+    }
     slot = 0;
 }
 

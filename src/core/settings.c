@@ -98,6 +98,7 @@ const setting_t g_setting_defaults = {
         .embedded_mode = EMBEDDED_4x3,
         .startup_visibility = SETTING_OSD_SHOW_AT_STARTUP_SHOW,
         .is_visible = true,
+        .row = {.mode_4_3 = {.x = 92, .y = 0}, .mode_16_9 = {.x = 40, .y = 0}},
         .element = {
             // OSD_GOGGLE_TOPFAN_SPEED
             {
@@ -400,6 +401,11 @@ void settings_load(void) {
         break;
     }
 
+    const setting_osd_goggle_element_positions_t *row = &g_setting_defaults.osd.row;
+    g_setting.osd.row.mode_4_3.x = ini_getl("osd", "element_row_pos_4_3_x", row->mode_4_3.x, SETTING_INI);
+    g_setting.osd.row.mode_4_3.y = ini_getl("osd", "element_row_pos_4_3_y", row->mode_4_3.y, SETTING_INI);
+    g_setting.osd.row.mode_16_9.x = ini_getl("osd", "element_row_pos_16_9_x", row->mode_16_9.x, SETTING_INI);
+    g_setting.osd.row.mode_16_9.y = ini_getl("osd", "element_row_pos_16_9_y", row->mode_16_9.y, SETTING_INI);
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_TOPFAN_SPEED], "topfan_speed", &g_setting_defaults.osd.element[OSD_GOGGLE_TOPFAN_SPEED]);
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_LATENCY_LOCK], "latency_lock", &g_setting_defaults.osd.element[OSD_GOGGLE_LATENCY_LOCK]);
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_VTX_TEMP], "vtx_temp", &g_setting_defaults.osd.element[OSD_GOGGLE_VTX_TEMP]);

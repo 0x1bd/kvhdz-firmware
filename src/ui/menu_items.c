@@ -6,6 +6,7 @@
 
 #include <minIni.h>
 
+#include "core/osd_row.h"
 #include "core/app_state.h"
 #include "core/battery.h"
 #include "core/common.hh"
@@ -29,7 +30,8 @@
 #include "ui/page_common.h"
 #include "ui/ui_porting.h"
 
-#define COUNT(list) ((int)(sizeof(list) / sizeof((list)[0])))
+#define LENGTH(list) (sizeof(list) / sizeof((list)[0]))
+#define COUNT(list)  ((int)(LENGTH(list) + 0 * sizeof(char[LENGTH(list) <= MENU_LIST_MAX ? 1 : -1]))) // does not build if the list is too long
 
 #define FIELD(field, ini_section, ini_key)                                      \
     .value = &g_setting.field, .size = sizeof(g_setting.field),                 \
@@ -39,6 +41,7 @@
 #define CHOICE(label, field, section, key, ...) \
     .name = label, .type = MENU_CHOICE, FIELD(field, section, key), .options = (const char *const[]) { __VA_ARGS__, NULL }
 #define SWITCH(label, field, section, key) CHOICE(label, field, section, key, "Off", "On")
+#define SHOWN(label, element_name, name_in_file) SWITCH(label, osd.element[OSD_GOGGLE_##element_name].show, "osd", "element_" name_in_file "_show")
 #define NUMBER(label, field, section, key, lowest, highest, by) \
     .name = label, .type = MENU_NUMBER, FIELD(field, section, key), .min = lowest, .max = highest, .step = by
 #define ACTION(label, function) .name = label, .type = MENU_ACTION, .run = function
@@ -227,21 +230,33 @@ static const menu_item_t goggles[] = {
     {ACTION("Focus", menu_open_focus)},
 };
 
-static const menu_item_t things[] = {
-    {.name = "Move", .type = MENU_CHOICE, .options = thing_names, .get = get_thing, .set = set_thing},
-    {.name = "Shown", .type = MENU_CHOICE, .options = (const char *const[]){"Off", "On", NULL}, .get = get_thing_shown, .set = set_thing_shown, .saved = save_thing},
-    {.name = "Left, right", .type = MENU_NUMBER, .max = 1280, .step = 1, .get = get_thing_x, .set = set_thing_x, .saved = save_thing},
-    {.name = "Up, down", .type = MENU_NUMBER, .max = 720, .step = 1, .get = get_thing_y, .set = set_thing_y, .saved = save_thing},
-    {CHOICE("Shape", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9"), .changed = osd_update_element_positions},
-    {ACTION("Reset all", reset_things), .confirm = true},
+static const menu_item_t info[] = {
+    {SHOWN("Channel", CHANNEL, "channel")},
+    {SHOWN("Voltage", BATTERY_VOLTAGE, "battery_voltage")},
+    {SHOWN("Recording", SD_REC, "sd_rec")},
+    {SHOWN("Signal", VLQ, "vlq")},
+    {SHOWN("Antenna 1", ANT0, "ant0")},
+    {SHOWN("Antenna 2", ANT1, "ant1")},
+    {SHOWN("Antenna 3", ANT2, "ant2")},
+    {SHOWN("Antenna 4", ANT3, "ant3")},
+    {SHOWN("VTX heat", VTX_TEMP, "vtx_temp")},
+    {SHOWN("Latency lock", LATENCY_LOCK, "latency_lock")},
+    {SHOWN("Fan", TOPFAN_SPEED, "topfan_speed")},
+    {SHOWN("Time", CLOCK_TIME, "clock_time")},
+    {SHOWN("Date", CLOCK_DATE, "clock_date")},
+    {SHOWN("Low battery", BATTERY_LOW, "battery_low")},
+    {SHOWN("Goggle heat", VRX_TEMP, "vrx_temp")},
+    {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},
+    {.name = "Up, down", .type = MENU_NUMBER, .max = 666, .step = 2, .get = get_row_y, .set = set_row_y, .saved = save_row},
+    {ACTION("Reset all", reset_row), .confirm = true},
 };
 
 static const menu_item_t osd[] = {
     {CHOICE("At start", osd.startup_visibility, "osd", "startup_visibility", "Show", "Hide", "Like last time")},
-    {CHOICE("Shape", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9"), .changed = osd_update_element_positions},
+    {CHOICE("Shape", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9")},
     {CHOICE("Orbit", osd.orbit, "osd", "orbit", "Off", "Little", "Much"), .changed = apply_orbit},
     {CHOICE("Voltage", power.osd_display_mode, "power", "osd_display_mode", "Battery", "One cell")},
-    {LIVE("Move things", APP_STATE_OSD_ELEMENT_PREV), .items = things, .count = COUNT(things), .shown = has_live_video, .at_top = thing_is_low},
+    {LIVE("Goggle info", APP_STATE_OSD_ELEMENT_PREV), .items = info, .count = COUNT(info), .shown = has_live_video, .at_top = osd_row_is_low},
 };
 
 static const menu_item_t battery[] = {

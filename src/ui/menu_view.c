@@ -41,7 +41,7 @@
 #define SCALE_WIDTH  480
 #define MAX_TICKS    80
 #define MAX_CHANNELS ANALOG_CHANNEL_NUM
-#define MAX_VISIBLE  16
+#define MAX_VISIBLE  MENU_LIST_MAX
 
 enum {
     SLOT_BARS = 0,
@@ -448,6 +448,10 @@ bool menu_takes_keys(void) {
 
 bool menu_is_live(void) {
     return live != NULL;
+}
+
+bool menu_is_at(const void *value) {
+    return live && level && current()->value == value;
 }
 
 bool menu_is_editing(void) {

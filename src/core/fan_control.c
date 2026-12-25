@@ -177,9 +177,13 @@ static bool rescue_from_hot() {
     }
 
     g_temperature.is_rescuing = respeeding[0] || respeeding[1] || respeeding[2];
+#ifdef HDZBOXPRO
+    g_temperature.is_overheat = g_temperature.top > (g_temperature.is_overheat ? TOP_TEMPERATURE_RISKH - 30 : TOP_TEMPERATURE_RISKH);
+#else
     g_temperature.is_overheat = (g_temperature.top > TOP_TEMPERATURE_RISKH) &&
                                 (g_temperature.right > SIDE_TEMPERATURE_RISKH) &&
                                 (g_temperature.left > SIDE_TEMPERATURE_RISKH);
+#endif
 
     return g_temperature.is_rescuing;
 }

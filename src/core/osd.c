@@ -27,6 +27,7 @@
 #include "core/fan_control.h"
 #include "core/input_device.h"
 #include "core/msp_displayport.h"
+#include "core/osd_row.h"
 #include "core/scan.h"
 #include "core/settings.h"
 #include "driver/dm5680.h"
@@ -251,6 +252,7 @@ void osd_message_flush() {
     lv_refr_now(NULL);
 }
 
+#ifndef HDZBOXPRO
 void osd_llock_show(bool bShow) {
     char buf[128];
 
@@ -459,6 +461,8 @@ void osd_analog_rssi_show(bool bShow) {
     lv_bar_set_value(analog_rssi_bar, rssi_volt_mv, LV_ANIM_OFF);
 }
 
+#endif
+
 ///////////////////////////////////:////////////////////////////////////////////
 // OSD channel
 // channel_osd_mode
@@ -626,6 +630,7 @@ static void osd_tuner_update() {
     last_fhd = is_fhd;
 }
 
+#ifndef HDZBOXPRO
 void osd_channel_show(bool bShow) {
     uint8_t ch;
     lv_color_t color;
@@ -721,6 +726,8 @@ static void osd_object_create_label(uint8_t fhd, lv_obj_t **obj, char *text, set
     }
 }
 
+#endif
+
 void osd_show(bool show) {
     if (show)
         lv_obj_clear_flag(scr_osd[is_fhd], LV_OBJ_FLAG_HIDDEN);
@@ -778,6 +785,7 @@ bool fhd_change() {
     return false;
 }
 
+#ifndef HDZBOXPRO
 void osd_show_all_elements() {
     if (g_setting.osd.element[OSD_GOGGLE_CLOCK_DATE].show)
         lv_obj_clear_flag(g_osd_hdzero.clock[is_fhd][OSD_CLOCK_DATE], LV_OBJ_FLAG_HIDDEN);
@@ -908,10 +916,10 @@ void osd_elements_set_dummy_sources() {
     lv_img_set_src(g_osd_hdzero.topfan_speed[is_fhd], buf);
 }
 
+#endif
+
 #define FC_OSD_CHECK_PERIOD 200 // 25ms
 void osd_hdzero_update(void) {
-    char buf[128], i;
-
     osd_message_update();
     osd_tuner_update();
 
@@ -924,6 +932,11 @@ void osd_hdzero_update(void) {
 
     if (fhd_change())
         return;
+
+#ifdef HDZBOXPRO
+    osd_row_update();
+#else
+    char buf[128], i;
 
     // if the user is in the osd element position settings, show all elements
     if (g_app_state == APP_STATE_OSD_ELEMENT_PREV) {
@@ -1044,6 +1057,7 @@ void osd_hdzero_update(void) {
 
 #endif
     }
+#endif
 }
 
 int osd_clear(void) {
@@ -1065,6 +1079,7 @@ static int draw_osd_on_screen(uint8_t row, uint8_t col) {
     return 0;
 }
 
+#ifndef HDZBOXPRO
 static void embedded_osd_init(uint8_t fhd) {
     char buf[128];
     lv_obj_t *so;
@@ -1172,6 +1187,8 @@ void osd_update_element_positions() {
     }
 }
 
+#endif
+
 static void fc_osd_init(uint8_t fhd, uint16_t OFFSET_X, uint16_t OFFSET_Y) {
     uint8_t osd_width = fhd ? OSD_WIDTH_FHD : OSD_WIDTH_HD;
     uint8_t osd_height = fhd ? OSD_HEIGHT_FHD : OSD_HEIGHT_HD;
@@ -1188,7 +1205,7 @@ static void fc_osd_init(uint8_t fhd, uint16_t OFFSET_X, uint16_t OFFSET_Y) {
         }
     }
 
-#if defined(HDZBOXPRO) || defined(HDZGOGGLE2)
+#ifdef HDZGOGGLE2
     if (!fhd) {
         osd_analog_rssi_create();
     }
@@ -1224,7 +1241,11 @@ int osd_init(void) {
     create_osd_scr();
 
     fc_osd_init(0, OFFSET_X, OFFSET_Y);
+#ifdef HDZBOXPRO
+    osd_row_create(scr_osd[0]);
+#else
     embedded_osd_init(0);
+#endif
 
 #if defined(HDZGOGGLE) || defined(HDZGOGGLE2)
     fc_osd_init(1, OFFSET_X + (OFFSET_X >> 1), OFFSET_Y + (OFFSET_Y >> 1));
@@ -1232,7 +1253,9 @@ int osd_init(void) {
     fc_osd_init(1, OFFSET_X, OFFSET_Y);
 #endif
 
+#ifndef HDZBOXPRO
     embedded_osd_init(1);
+#endif
 
     osd_message_create(0);
     osd_message_create(1);
