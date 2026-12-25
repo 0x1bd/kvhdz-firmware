@@ -55,9 +55,7 @@ Lists open where you left them. Turn off `System` > `Remember place` if you don'
 
 ## Install
 
-There are no downloads yet, so you have to [build it](#build) first.
-
-1. Copy the `HDZERO_BOXPRO-….bin` file to your SD card.
+1. Download the `HDZERO_BOXPRO-kvxd-….bin` file from the [latest release](https://github.com/0x1bd/kvhdz-firmware/releases/latest) and copy it to your SD card.
 2. Use a charged battery. Don't lose power while it's flashing.
 3. Go to `System` > `Firmware` > `Update` and select the file.
 4. Wait for "Update complete", then turn the goggles off and on again.
@@ -128,6 +126,15 @@ fi
 ```
 
 Delete `develop.sh` to go back to the installed version.
+
+### Release
+
+```sh
+git tag 1.0.0
+git push origin 1.0.0
+```
+
+GitHub builds the firmware and puts it on the releases page.
 
 ## Credits
 

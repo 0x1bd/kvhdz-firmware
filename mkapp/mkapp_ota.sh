@@ -6,16 +6,9 @@ function make_img_md5() {
 }
 
 function get_app_version() {
-	local base_version=$(cat "$ROOT_DIR/../VERSION")
-
-    # check if we are on a tag
-    git describe --exact-match --tags HEAD > /dev/null 2>&1
-    if [ $? -ne 0 ]; then
-        # no? attach commit hash
-        echo "${base_version}-$(git rev-parse --short HEAD)"
-    else
-        echo "${base_version}"
-    fi
+    # 1.0.0 on a release, 1.0.0-3-gabc1234 three commits later
+    git describe --tags --match '[0-9]*' 2>/dev/null ||
+        echo "$(cat "$ROOT_DIR/../VERSION")-$(git rev-parse --short HEAD)"
 }
 
 ROOT_DIR=$PWD
@@ -80,7 +73,7 @@ else
 fi
 HAL_RX_VER=${HAL_VERSION%-*}
 HAL_VA_VER=${HAL_VERSION#*-}
-OTA_VERSION="${HAL_VERSION}-${APP_VERSION}"
+OTA_VERSION="kvxd-${APP_VERSION}"
 
 if [ $PLATFORM == "HDZGOGGLE" ]; then
     cp $MKAPP_DIR/hal/goggle/HDZGOGGLE_RX.bin HDZGOGGLE_RX-${HAL_RX_VER}.bin

@@ -1,0 +1,39 @@
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build
+        run: |
+          bash setup.sh automated_build
+          make -C build_boxpro -j$(nproc)
+
+      - name: Check
+        run: bash utilities/check_firmware.sh build_boxpro/out/HDZERO_BOXPRO-*.bin
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: build_boxpro/out/HDZERO_BOXPRO-*.bin
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          bash utilities/release_notes.sh "$TAG" > notes.md
+          gh release create "$TAG" build_boxpro/out/HDZERO_BOXPRO-*.bin --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md
