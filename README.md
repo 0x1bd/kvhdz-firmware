@@ -87,7 +87,7 @@ To go back, install an official BoxPro firmware the same way.
 > [!NOTE]
 > The start screen puts one small file into the goggles' file system, `/etc/init.d/rc.log`. This file stays behind if you switch to another firmware, but shouldn't affect anything.
 
-### It says "Chip failed"
+### It says "Chip failed" or "Update failed"
 
 Leave the goggles on and run the update again.
 

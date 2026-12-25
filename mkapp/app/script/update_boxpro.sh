@@ -192,6 +192,19 @@ function write_chip()
 	return 1
 }
 
+# official firmware files have no checksums, those are only checked for missing files
+function check_files()
+{
+	[ -e ${TMP_DIR}/md5sums ] || return 0
+	for f in ${TMP_DIR}/*.bin ${TMP_DIR}/*.tar; do
+		want=`grep " ${f##*/}$" ${TMP_DIR}/md5sums | cut -d " " -f 1`
+		if [ -z "$want" ] || [ "$want" != "`file_md5 $f`" ]; then
+			echo "${f##*/} is damaged"
+			return 1
+		fi
+	done
+}
+
 function untar_file()
 {
 	FILE_TARGET="$1"
@@ -204,14 +217,18 @@ function untar_file()
 		mkdir ${TMP_DIR}
 	fi
 
-	tar xf ${FILE_TARGET} -C ${TMP_DIR} > /dev/null || return 1
+	tar xf "${FILE_TARGET}" -C ${TMP_DIR} > /dev/null || return 1
+	check_files || return 1
 	mv ${WILDCARD_RX_BIN} ${TMP_RX_BIN}
 	mv ${WILDCARD_VA_BIN} ${TMP_VA_BIN}
 	mv ${TMP_DIR}/hdzgoggle_app_ota*.tar ${TMP_DIR}/hdzgoggle_app_ota.tar
 
 	# everything must be there and readable before any flash is erased
 	[ -s ${TMP_RX_BIN} ] && [ -s ${TMP_VA_BIN} ] && \
-		tar tf ${TMP_DIR}/hdzgoggle_app_ota.tar > /dev/null
+		tar tf ${TMP_DIR}/hdzgoggle_app_ota.tar > /dev/null || return 1
+
+	want=`tar xf ${TMP_DIR}/hdzgoggle_app_ota.tar app.fex.md5 -O`
+	[ -n "$want" ] && [ "$want" == "`tar xf ${TMP_DIR}/hdzgoggle_app_ota.tar app.fex -O | md5sum | cut -d " " -f 1`" ]
 }
  
 
@@ -244,11 +261,34 @@ function update_fpga()
 	rmmod /mnt/app/ko/w25q128.ko
 }
 
+# hdz_upgrade_app.sh is part of the system. Its exit code can't be used, it also
+# fails after a good update if the image size is not a multiple of 512.
+function update_app()
+{
+	ota=${TMP_DIR}/hdzgoggle_app_ota.tar
+	app=/dev/by-name/app
+	size=`tar tvf $ota app.fex | awk '{print $3}'`
+	want=`tar xf $ota app.fex.md5 -O`
+	blocks=$((size / 4096))
+
+	for try in 1 2; do
+		hdz_upgrade_app.sh
+		got=`(dd if=$app bs=4096 count=$blocks; dd if=$app bs=1 skip=$((blocks * 4096)) count=$((size % 4096))) 2>/dev/null | md5sum | cut -d " " -f 1`
+		if [ "$want" == "$got" ]; then
+			echo "app content is ok"
+			return 0
+		fi
+		echo "app content is WRONG"
+		[ -e $ota ] || return 1
+	done
+	return 1
+}
+
 # If firmware file was NOT supplied then default to primary location for emergency restore
 if [ -z "$HDZ_BIN" ]; then
 	if [ `ls ${WILDCARD_HDZ_BIN} | grep bin | wc -l` -eq 1 ]
 	then
-		HDZ_BIN="${WILDCARD_HDZ_BIN}"
+		HDZ_BIN=`ls ${WILDCARD_HDZ_BIN}`
 	fi
 fi
 
@@ -283,7 +323,11 @@ if [ ! -z "$HDZ_BIN" ]; then
 	fi
  	echo "45"
 	echo "45" > /tmp/progress_goggle
-	hdz_upgrade_app.sh
+	if ! update_app; then
+		beep_failure
+		echo "app failed"
+		exit 1
+	fi
 	echo "100"
 	echo "100" > /tmp/progress_goggle
 	echo "all done"

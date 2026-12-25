@@ -95,7 +95,9 @@ if [ $PLATFORM == "HDZGOGGLE" ]; then
         HDZGOGGLE_RX-${HAL_RX_VER}.bin \
         HDZGOGGLE_VA-${HAL_VA_VER}.bin
 elif [ $PLATFORM == "HDZBOXPRO" ]; then
+    md5sum hdzgoggle_app_ota-${APP_VERSION}.tar HDZBOXPRO_RX-${HAL_RX_VER}.bin HDZBOXPRO_VA-${HAL_VA_VER}.bin > md5sums
     tar cvf $ROOT_DIR/out/${PLATFORM_APP}-${OTA_VERSION}.bin \
+        md5sums \
         hdzgoggle_app_ota-${APP_VERSION}.tar \
         HDZBOXPRO_RX-${HAL_RX_VER}.bin \
         HDZBOXPRO_VA-${HAL_VA_VER}.bin

@@ -109,18 +109,18 @@ int flash_hdzero(const char *dst_path, const char *dst_file,
         // Extract or copy files to working directory
         if (is_zipped) {
             snprintf(cmd_buff, sizeof(cmd_buff),
-                     "unzip %s/%s -d %s",
+                     "unzip '%s/%s' -d %s",
                      src_path, src_file, dst_path);
         } else {
             snprintf(cmd_buff, sizeof(cmd_buff),
-                     "cp -a %s/%s %s/%s",
+                     "cp -a '%s/%s' '%s/%s'",
                      src_path, src_file,
                      dst_path, dst_file);
         }
         // Now begin flashing
         if (0 == system_exec(cmd_buff)) {
             snprintf(cmd_buff, sizeof(cmd_buff),
-                     "%s %s/%s",
+                     "%s '%s/%s'",
                      update_script, dst_path, dst_file);
             ret = command_monitor(cmd_buff);
         }
