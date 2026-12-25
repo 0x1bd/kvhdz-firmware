@@ -59,6 +59,11 @@ uint8_t uart_parse_core(uint8_t *buff, uint8_t *rptr, uint8_t *wptr, uint8_t *st
 
         case 2:
             *len = buff[*rptr];
+            // damaged length
+            if (*len == 0 || *payload_ptr + *len + 1 > UINT8_MAX) {
+                *state = 0;
+                break;
+            }
             payload[*payload_ptr] = *len;
             (*payload_ptr)++;
             *state = 3;
@@ -156,7 +161,7 @@ static void *pthread_recv_dm5680l(void *arg) {
     uint8_t buffer[128];
     fd_set rd;
 
-    uint8_t state, len8, payload_ptr, payload[128];
+    uint8_t state, len8, payload_ptr, payload[256];
 
     // Init UART buffers
     uart_rptr[0] = 0;
@@ -194,7 +199,7 @@ static void *pthread_recv_dm5680r(void *arg) {
     uint8_t buffer[128];
     fd_set rd;
 
-    uint8_t state, len8, payload_ptr, payload[128];
+    uint8_t state, len8, payload_ptr, payload[256];
 
     // Init UART buffers
     uart_rptr[1] = 0;
