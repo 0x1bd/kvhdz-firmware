@@ -283,7 +283,7 @@ void text_clock(char *buf, int len, int value) {
 static int measure(void) {
     int sum = 0;
     rtc6715.init(1, 0);
-    rtc6715.set_ch(32); // R1
+    rtc6715.set_ch(g_setting.source.analog_channel - 1);
     sleep(1);
     for (int i = 0; i < 16; i++) {
         sum += rtc6715_get_rssi();
@@ -305,12 +305,18 @@ static menu_result_t do_measure_signal(void) {
     return nothing;
 }
 
+static const char *on_channel(const char *what) {
+    static char line[48];
+    snprintf(line, sizeof(line), "%s %s", channel2str(0, 0, g_setting.source.analog_channel), what);
+    return line;
+}
+
 void measure_silence(void) {
-    menu_work(&(menu_work_t){"Measuring", "R1 without a drone", do_measure_silence});
+    menu_work(&(menu_work_t){"Measuring", on_channel("without a drone"), do_measure_silence});
 }
 
 void measure_signal(void) {
-    menu_work(&(menu_work_t){"Measuring", "R1 with your drone close by", do_measure_signal});
+    menu_work(&(menu_work_t){"Measuring", on_channel("with your drone close by"), do_measure_signal});
 }
 
 void text_silence(char *buf, int len, int value) {

@@ -278,7 +278,7 @@ static const menu_item_t clock_items[] = {
 
 static const menu_item_t signal_meter[] = {
     {ACTION("Drone off", measure_silence), .text = text_silence},
-    {ACTION("Drone on R1", measure_signal), .text = text_signal},
+    {ACTION("Drone on", measure_signal), .text = text_signal},
 };
 
 static const menu_item_t firmware[] = {
