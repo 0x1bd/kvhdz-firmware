@@ -36,7 +36,6 @@ static void *pthread_recv_esp32(void *arg) {
     int i, len = 0;
     uint8_t buffer[128];
     fd_set rd;
-    struct timeval tv = {0, 100000};
 
     // Init UART buffers
     uart3_rptr = 0;
@@ -46,6 +45,7 @@ static void *pthread_recv_esp32(void *arg) {
     LOGI("UART3:starting reader thread");
 
     for (;;) {
+        struct timeval tv = {0, 100000};
         FD_ZERO(&rd);
         FD_SET(fd_esp32, &rd);
         if (stopping) {
