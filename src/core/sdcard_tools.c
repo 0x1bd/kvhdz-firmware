@@ -143,7 +143,9 @@ repair_codes_t sdcard_repair() {
                     if (fscanf(results, "%d", &exit_code) != 1) {
                         status = RPC_ERR_RESULTS_NOT_EXTRACTED;
                     } else {
-                        if (exit_code == 1) {
+                        if (exit_code == 99) {
+                            status = RPC_ERR_PROCESS_DID_NOT_START;
+                        } else if (exit_code == 1) {
                             status = RPC_SUCCESS_CARD_FIXED;
                         } else {
                             status = RPC_SUCCESS_NO_CHANGES;

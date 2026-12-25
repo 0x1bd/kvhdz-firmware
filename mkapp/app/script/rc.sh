@@ -127,9 +127,6 @@ fi
 if [ -e /mnt/extsd/develop.sh ]; then
 	/mnt/extsd/develop.sh
 else
-	if [ -e /mnt/extsd/HDZGOGGLE.log ]; then
-		/mnt/app/app/HDZGOGGLE > /mnt/extsd/HDZGOGGLE.log 2>&1 &
-	else
-		/mnt/app/app/HDZGOGGLE &
-	fi
+	# not to the SD card: it would stay in use during the check and block the menu
+	/mnt/app/app/HDZGOGGLE > /dev/null 2>&1 &
 fi

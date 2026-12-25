@@ -15,6 +15,12 @@ if [ $? -eq 0 ]; then
     echo "Umounting SD Card: SUCCESS"
 else
     echo "Umounting SD Card: FAILURE"
+    # the card is still in use, changing it now would damage it
+    echo "umount failed" > /tmp/mkfs.log
+    echo 99 > /tmp/mkfs.result
+    /mnt/app/app/record/record &
+    /mnt/app/app/record/sdstat &
+    exit 1
 fi
 
 BLKDEV=/dev/mmcblk0p1
