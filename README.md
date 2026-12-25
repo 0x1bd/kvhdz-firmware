@@ -153,6 +153,7 @@ Delete `develop.sh` to go back to the installed version.
 
 - [HDZero Goggle](https://github.com/hd-zero/hdzero-goggle) and everyone who worked on it
 - [Ripples](https://github.com/LVTY-AI/hdzero-goggle) for inspiration
+- [Barlow](https://github.com/jpt/barlow) is the font in the menu ([license](LICENSE-Barlow.txt))
 
 ## License
 
