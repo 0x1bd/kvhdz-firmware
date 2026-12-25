@@ -4,10 +4,10 @@
 #include <time.h>
 
 uint32_t time_ms() {
-    struct timeval tv_now;
-    gettimeofday(&tv_now, NULL);
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now); // the system time can be changed in the menu
 
-    const uint64_t now_ms = (tv_now.tv_sec * 1000000 + tv_now.tv_usec) / 1000;
+    const uint64_t now_ms = (uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 
     static uint64_t start_ms = 0;
     if (start_ms == 0) {

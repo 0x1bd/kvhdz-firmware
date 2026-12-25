@@ -7,8 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <log/log.h>
@@ -716,6 +718,7 @@ static void get_event(int fd) {
         }
         break;
     case EV_REL:
+        event_type_last = EV_REL; // also when discarded, or it counts as the button
         if (timercmp(&event.time, &next_rel, >)) {
             discard_scroll = false;
             if (event.code == REL_X) {
@@ -726,7 +729,6 @@ static void get_event(int fd) {
                     roller_value = event.value;
                     // LOGI("y = %d", event.value);
                 }
-                event_type_last = EV_REL;
             }
         } else {
             discard_scroll = true;
@@ -860,6 +862,9 @@ void input_device_init() {
 
         int fd = open(buf, O_RDONLY);
         if (fd >= 0) {
+            const int clock = CLOCK_MONOTONIC; // the system time can be changed in the menu
+            if (ioctl(fd, EVIOCSCLOCKID, &clock) < 0)
+                LOGE("%s keeps using the system time", buf);
             add_to_epfd(epfd, fd);
             LOGI("opened %s", buf);
         }
