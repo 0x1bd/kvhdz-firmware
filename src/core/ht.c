@@ -18,6 +18,7 @@
 #include "core/settings.h"
 #include "core/sleep_mode.h"
 #include "driver/beep.h"
+#include "driver/dm5680.h"
 #include "driver/dm6302.h"
 #include "driver/hardware.h"
 #include "driver/rtc6715.h"
@@ -172,9 +173,22 @@ static void detect_motion(bool is_moving) {
     }
 }
 
+static bool has_picture() {
+    switch (g_hw_stat.source_mode) {
+    case SOURCE_MODE_HDZERO:
+        return rx_status[0].rx_valid || rx_status[1].rx_valid;
+    case SOURCE_MODE_AV:
+        return g_hw_stat.av_valid[g_hw_stat.is_av_in] == 2; // 1 can be static
+    case SOURCE_MODE_HDMIIN:
+        return g_hw_stat.hdmiin_valid;
+    default:
+        return false;
+    }
+}
+
 void ht_detect_motion() {
     if (!isSleeping && has_motion_data) {
-        detect_motion(is_moving);
+        detect_motion(is_moving || has_picture());
         has_motion_data = false;
     }
 }
