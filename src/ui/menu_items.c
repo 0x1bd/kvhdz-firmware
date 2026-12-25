@@ -209,6 +209,7 @@ static const menu_item_t buttons[] = {
     {BUTTON("Right press", right_click)},
     {BUTTON("Right hold", right_press)},
     {BUTTON("Right double", right_double_click)},
+    {CHOICE("Hold in menu", menu.hold_goes_back, "menu", "hold_goes_back", "Fly", "Back")},
 };
 
 static const menu_item_t head_tracker[] = {

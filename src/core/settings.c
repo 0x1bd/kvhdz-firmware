@@ -92,6 +92,7 @@ const setting_t g_setting_defaults = {
     },
     .menu = {
         .remember_place = true,
+        .hold_goes_back = false,
     },
     .osd = {
         .orbit = 2,
@@ -512,6 +513,7 @@ void settings_load(void) {
 
     // menu
     g_setting.menu.remember_place = settings_get_bool("menu", "remember_place", g_setting_defaults.menu.remember_place);
+    g_setting.menu.hold_goes_back = settings_get_bool("menu", "hold_goes_back", g_setting_defaults.menu.hold_goes_back);
 
     // storage
     g_setting.storage.logging = settings_get_bool("storage", "logging", g_setting_defaults.storage.logging);

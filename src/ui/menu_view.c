@@ -780,6 +780,8 @@ void menu_key(menu_key_t key) {
 
     if (!menu_takes_keys() || leaving)
         return;
+    if (key == MENU_KEY_HOLD && g_setting.menu.hold_goes_back)
+        key = MENU_KEY_BACK;
     if (screen) {
         screen->key(key);
         changed = true;

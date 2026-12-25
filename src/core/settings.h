@@ -244,6 +244,7 @@ typedef struct {
 
 typedef struct {
     bool remember_place; // open lists where they were left
+    bool hold_goes_back; // holding the dial, instead of flying
 } setting_menu_t;
 
 typedef enum {

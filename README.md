@@ -56,6 +56,9 @@ still show up.
 
 Don't want it to scan at every start? Set `System` > `At start` to `Menu` or `Live video`.
 
+To use the menu with only the dial, set `Goggles` > `Buttons` > `Hold in menu` to `Back`. To fly, keep going
+back until you see the channels, then press.
+
 Lists open where you left them. Turn off `System` > `Remember place` if you don't like that.
 
 ### Signal meter
