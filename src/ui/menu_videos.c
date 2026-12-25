@@ -12,6 +12,7 @@
 #include <lvgl/src/extra/libs/sjpg/tjpgd.h>
 
 #include "core/common.hh"
+#include "core/settings.h"
 #include "core/video_files.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_spring.h"
@@ -32,6 +33,7 @@ static const char *const actions[] = {"Play", "Mark", "Delete"}, *const answers[
 
 static level_t level;
 static int selected, choice;
+static bool playing;
 static spring_t s_list, s_choice, s_light;
 static uint32_t turned_at;
 
@@ -257,6 +259,7 @@ static void press(void) {
         open_level(LIST);
     } else if (choice == 0) {
         snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, video_file_get(selected)->filename);
+        playing = true;
         menu_play(path);
     } else if (choice == 1) {
         snprintf(path, sizeof(path), REC_hotPREFIX "%s", video_file_get(selected)->label);
@@ -300,9 +303,10 @@ void menu_open_videos(void) {
     static bool open_before = false;
     char name[64] = "";
 
-    if (open_before && selected < get_videofile_cnt())
+    if (open_before && (playing || g_setting.menu.remember_place) && selected < get_videofile_cnt())
         strcpy(name, video_file_get(selected)->label);
     open_before = true;
+    playing = false;
 
     walk_sdcard();
     select_by_label(name);

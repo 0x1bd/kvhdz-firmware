@@ -90,6 +90,9 @@ const setting_t g_setting_defaults = {
     .ease = {
         .no_dial = 0,
     },
+    .menu = {
+        .remember_place = false,
+    },
     .osd = {
         .orbit = 2,
         .embedded_mode = EMBEDDED_4x3,
@@ -500,6 +503,9 @@ void settings_load(void) {
 
     //  no dial under video mode
     g_setting.ease.no_dial = fs_file_exists(NO_DIAL_FILE);
+
+    // menu
+    g_setting.menu.remember_place = settings_get_bool("menu", "remember_place", g_setting_defaults.menu.remember_place);
 
     // storage
     g_setting.storage.logging = settings_get_bool("storage", "logging", g_setting_defaults.storage.logging);

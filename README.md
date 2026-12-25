@@ -34,6 +34,7 @@ still here with the old menu and builds, but nobody has tried it on them.
 - **Videos.** The list shows a picture of every recording. Press one to play, mark or delete it.
 - **Start.** `At start` under `System` chooses between scanning, going straight to the live video and
   staying in the menu. Turning or pressing the dial stops the scan.
+- **Lists** open at the top. `Remember place` under `System` opens them where you left instead.
 - **Messages.** Button actions show a short message, such as `Recording started` or `SD card full`.
 - **Battery.** The battery warning builds up gradually, and full batteries no longer get the wrong cell count.
 

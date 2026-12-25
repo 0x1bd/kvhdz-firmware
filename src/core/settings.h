@@ -241,6 +241,10 @@ typedef struct {
     uint8_t no_dial; // 1=disable turning channels under video mode
 } ease_use_t;
 
+typedef struct {
+    bool remember_place; // open lists where they were left
+} setting_menu_t;
+
 typedef enum {
     SETTING_SOURCES_ANALOG_MODULE_INTERNAL = 0,
     SETTING_SOURCES_ANALOG_MODULE_EXTERNAL = 1
@@ -312,6 +316,7 @@ typedef struct {
     setting_clock_t clock;
     setting_inputs_t inputs;
     ease_use_t ease;
+    setting_menu_t menu;
     setting_storage_t storage;
     language_t language;
     setting_analog_rssi_t analog_rssi;

@@ -655,14 +655,18 @@ void menu_autoscan(void) {
     autoscan = true;
 }
 
+static void open_list(void) {
+    item = g_setting.menu.remember_place ? last_item[row] : 0;
+    load_items();
+    spring_snap(&s_item, item);
+}
+
 static void turn(int d, bool fast) {
     const menu_item_t *m = current();
 
     if (!level) {
         row = LV_CLAMP(0, row + d, menu_topic_count);
-        item = last_item[row];
-        load_items();
-        spring_snap(&s_item, item);
+        open_list();
     } else if (!row) {
         cursor = LV_CLAMP(0, cursor + d * (fast && channel_count > 12 ? 2 : 1), channel_count - 1);
     } else if (level == 1) {
@@ -701,6 +705,7 @@ static void press(void) {
         return;
     }
     if (!level) {
+        open_list();
         level = 1;
         return;
     }
