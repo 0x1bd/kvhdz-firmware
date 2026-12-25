@@ -4,11 +4,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <log/log.h>
 
 #include "util/filesystem.h"
-#include "util/system.h"
 
 media_db_t media_db;
 static bool none_found = false;
@@ -118,43 +118,6 @@ int walk_sdcard() {
     return media_db.count;
 }
 
-static int find_next_available_hot_index() {
-    DIR *fd = opendir(MEDIA_FILES_DIR);
-    if (!fd) {
-        return 1;
-    }
-
-    int result = 0;
-    struct dirent *in_file;
-    while ((in_file = readdir(fd))) {
-        if (in_file->d_name[0] == '.' || strncmp(in_file->d_name, REC_hotPREFIX, 4) != 0) {
-            continue;
-        }
-
-        const char *dot = strrchr(in_file->d_name, '.');
-        if (dot == NULL) {
-            // '.' not found
-            continue;
-        }
-
-        if (strcasecmp(dot, "." REC_packTS) != 0 && strcasecmp(dot, "." REC_packMP4) != 0) {
-            continue;
-        }
-
-        int index = 0;
-        if (sscanf(in_file->d_name, REC_packHotPREFIX "%d", &index) != 1) {
-            continue;
-        }
-
-        if (index > result) {
-            result = index;
-        }
-    }
-    closedir(fd);
-
-    return result + 1;
-}
-
 bool video_file_mark(int seq) {
     media_file_node_t const *const pnode = video_file_get(seq);
     if (!pnode) {
@@ -165,28 +128,50 @@ bool video_file_mark(int seq) {
         return false;
     }
 
-    const int index = find_next_available_hot_index();
+    char from[512], to[512];
+    char label[VIDEO_NAME_LEN + 8];
+    snprintf(label, sizeof(label), "%s%s", REC_hotPREFIX, pnode->label);
 
-    char cmd[256];
-    char newLabel[68];
-    snprintf(newLabel, sizeof(newLabel), "%s%s", REC_hotPREFIX, pnode->label);
-
-    snprintf(cmd, sizeof(cmd), "mv %s%s %s%s.%s", MEDIA_FILES_DIR, pnode->filename, MEDIA_FILES_DIR, newLabel, pnode->ext);
-    system_exec(cmd);
-    snprintf(cmd, sizeof(cmd), "mv %s%s." REC_packJPG " %s%s." REC_packJPG, MEDIA_FILES_DIR, pnode->label, MEDIA_FILES_DIR, newLabel);
-    system_exec(cmd);
-    snprintf(cmd, sizeof(cmd), "mv %s%s" REC_starSUFFIX " %s%s.%s" REC_starSUFFIX, MEDIA_FILES_DIR, pnode->filename, MEDIA_FILES_DIR, newLabel, pnode->ext);
-    system_exec(cmd);
+    snprintf(from, sizeof(from), "%s%s", MEDIA_FILES_DIR, pnode->filename);
+    snprintf(to, sizeof(to), "%s%s.%s", MEDIA_FILES_DIR, label, pnode->ext);
+    if (rename(from, to) != 0) {
+        LOGE("can't rename %s", from);
+        return false;
+    }
+    snprintf(from, sizeof(from), "%s%s." REC_packJPG, MEDIA_FILES_DIR, pnode->label);
+    snprintf(to, sizeof(to), "%s%s." REC_packJPG, MEDIA_FILES_DIR, label);
+    rename(from, to);
+    snprintf(from, sizeof(from), "%s%s" REC_starSUFFIX, MEDIA_FILES_DIR, pnode->filename);
+    snprintf(to, sizeof(to), "%s%s.%s" REC_starSUFFIX, MEDIA_FILES_DIR, label, pnode->ext);
+    rename(from, to);
 
     walk_sdcard();
     return true;
 }
 
+// Deletes the video and everything that belongs to it, like the preview
 bool video_file_delete(int seq) {
-    char cmd[128];
-    snprintf(cmd, sizeof(cmd), "rm %s%s.*", MEDIA_FILES_DIR, video_file_get(seq)->label);
-    if (system_exec(cmd) == -1)
+    char prefix[VIDEO_NAME_LEN + 1];
+    char path[512];
+    struct dirent **files;
+    bool ok = true;
+
+    const int len = snprintf(prefix, sizeof(prefix), "%s.", video_file_get(seq)->label);
+    const int count = scandir(MEDIA_FILES_DIR, &files, NULL, NULL);
+    if (count < 0)
         return false;
+    for (int i = 0; i < count; i++) {
+        if (strncmp(files[i]->d_name, prefix, len) == 0) {
+            snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, files[i]->d_name);
+            if (unlink(path) != 0) {
+                LOGE("can't delete %s", path);
+                ok = false;
+            }
+        }
+        free(files[i]);
+    }
+    free(files);
+
     walk_sdcard();
-    return true;
+    return ok;
 }

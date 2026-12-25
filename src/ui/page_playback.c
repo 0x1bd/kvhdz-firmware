@@ -274,7 +274,7 @@ void pb_key(uint8_t const key) {
     static bool done = true;
     static uint8_t state = 0; // 0= select video files, 1=playback
     static bool status_deleting = false;
-    char fname[128];
+    char fname[300];
     uint32_t cur_page_num, lst_page_num;
     uint8_t cur_pos, lst_pos;
 

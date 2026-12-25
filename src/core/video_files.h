@@ -11,9 +11,11 @@ extern "C" {
 #define MEDIA_FILES_DIR REC_diskPATH REC_packPATH
 #define MAX_VIDEO_FILES 999
 
+#define VIDEO_NAME_LEN  256
+
 typedef struct {
-    char filename[64];
-    char label[64];
+    char filename[VIDEO_NAME_LEN];
+    char label[VIDEO_NAME_LEN];
     char ext[16];
     int size;
     bool star;

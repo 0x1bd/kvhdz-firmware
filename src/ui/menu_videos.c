@@ -40,7 +40,7 @@ static uint32_t turned_at;
 // The loader decodes into the picture that is not shown.
 static uint32_t pictures[2][PIC_W * PIC_H];
 static int shown_picture, serial;
-static char shown_name[64], wanted_name[64];
+static char shown_name[VIDEO_NAME_LEN], wanted_name[VIDEO_NAME_LEN];
 static bool shown_ok, loading;
 
 typedef struct {
@@ -84,7 +84,7 @@ static void fit(const jpeg_t *j, uint32_t *out) {
 
 static bool load_jpeg(const char *name, uint32_t *out) {
     char pool[4096] __attribute__((aligned(8)));
-    char path[256];
+    char path[300];
     JDEC jd;
     jpeg_t j = {0};
     bool ok = false;
@@ -108,7 +108,7 @@ static bool load_jpeg(const char *name, uint32_t *out) {
 }
 
 static void *loader(void *arg) {
-    char name[64];
+    char name[VIDEO_NAME_LEN];
     pthread_mutex_lock(&lvgl_mutex);
     while (strcmp(shown_name, wanted_name)) {
         strcpy(name, wanted_name);
@@ -198,7 +198,7 @@ static bool frame(float dt, bool repaint) {
     }
 
     const media_file_node_t *video = video_file_get(selected);
-    char name[64];
+    char name[VIDEO_NAME_LEN];
     load_picture(video);
     if (level == LIST)
         draw_rows(&s_list, count, 1, name_of_video);
@@ -242,7 +242,7 @@ static void select_by_label(const char *label) {
 }
 
 static void press(void) {
-    char path[256];
+    char path[300];
 
     if (!get_videofile_cnt()) {
         menu_open_screen(NULL);
@@ -301,7 +301,7 @@ static const menu_screen_t videos_screen = {frame, key};
 
 void menu_open_videos(void) {
     static bool open_before = false;
-    char name[64] = "";
+    char name[VIDEO_NAME_LEN] = "";
 
     if (open_before && (playing || g_setting.menu.remember_place) && selected < get_videofile_cnt())
         strcpy(name, video_file_get(selected)->label);
