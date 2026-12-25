@@ -6,6 +6,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include "core/common.hh"
@@ -60,6 +61,8 @@ static float measure(const target_t *t, int ch) {
 
 static void *scan_thread(void *arg) {
     static target_t last = {-1, 0, 0};
+
+    setpriority(PRIO_PROCESS, 0, 10); // only this thread, drawing goes first
 
     for (;;) {
         busy = true;

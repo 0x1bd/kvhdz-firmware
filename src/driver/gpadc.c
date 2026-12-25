@@ -2,9 +2,11 @@
 
 #if defined(HDZBOXPRO) || defined(HDZGOGGLE2)
 
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #include <log/log.h>
@@ -36,12 +38,36 @@ void gpadc_on(uint8_t is_on) {
     system_exec(buf);
 }
 
+// starting awr for every reading slows down the menu
+static const volatile uint32_t *map_registers(void) {
+    static bool tried = false;
+    static void *registers = MAP_FAILED;
+
+    if (!tried) {
+        tried = true;
+        const int fd = open("/dev/mem", O_RDONLY | O_SYNC);
+        if (fd >= 0) {
+            registers = mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0x05070000);
+            close(fd);
+        }
+        if (registers == MAP_FAILED)
+            LOGW("gpadc: no direct access, using awr");
+    }
+    return registers == MAP_FAILED ? NULL : registers;
+}
+
 int gpdac0_get() {
     char buf[128];
 
 #ifdef EMULATOR_BUILD
     return -1;
 #endif
+
+    const volatile uint32_t *registers = map_registers();
+    if (registers) {
+        usleep(10 * 1000);
+        return registers[0x80 / 4];
+    }
 
     sprintf(buf, "awr 0x05070080 > %s", ADC0_FILE);
     system(buf);
