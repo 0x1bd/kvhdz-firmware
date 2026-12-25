@@ -51,7 +51,9 @@ static uint8_t adj_speed(int which, uint8_t cur_speed, int tempe) {
 
     switch (which) {
     case FAN_TOP:
-        if (tempe > FAN_TEMPERATURE_THR_H) {
+        if (tempe < 0) {
+            new_speed = SAFE_FAN_TOP;
+        } else if (tempe > FAN_TEMPERATURE_THR_H) {
             if (new_speed != MAX_FAN_TOP) {
                 new_speed++;
                 respeeding[which] = 1;

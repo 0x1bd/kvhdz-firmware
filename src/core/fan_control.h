@@ -8,6 +8,7 @@ extern "C" {
 
 #define MIN_FAN_TOP  1
 #define MAX_FAN_TOP  5
+#define SAFE_FAN_TOP 3 // without a temperature
 #define MIN_FAN_SIDE 2
 #define MAX_FAN_SIDE 9
 
