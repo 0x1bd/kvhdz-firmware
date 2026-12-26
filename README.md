@@ -32,7 +32,7 @@ There is no ready-made download for them, you have to [build it yourself](#build
 - Completely new menu
 - Shows which channels are in use
 - Video list with previews. You can play, mark and delete recordings
-- ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX
+- ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX (not on the normal BoxPro)
 - Short messages on screen, like `Recording started` or `SD card full`
 - Channel, voltage, recording time and signal in a strip at the top while flying
 - The battery warning gets stronger the emptier the battery is
