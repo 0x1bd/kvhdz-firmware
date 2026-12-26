@@ -310,7 +310,7 @@ static void draw_items(float hidden) {
 
 static void draw_value(const menu_item_t *m, int base) {
     const bool number = m->type == MENU_NUMBER;
-    const float value = spring_to(&s_value, menu_item_get(m), number ? 600 : 560, number ? 45 : 43);
+    const float value = spring_to(&s_value, menu_item_get(m), SPRING_TEXT);
     char text[48];
 
     if (level < 2)
@@ -791,7 +791,17 @@ static void back(void) {
     }
 }
 
-void menu_key(menu_key_t key) {
+// the next picture already moves, instead of the one after it
+static void start_moving(void) {
+    load_items();
+    s_row.target = row;
+    s_item.target = item;
+    s_slab.target = slab_target();
+    if (current())
+        s_value.target = menu_item_get(current());
+}
+
+static void handle_key(menu_key_t key) {
     static double last_turn = 0;
 
     if (!menu_takes_keys() || leaving)
@@ -833,4 +843,10 @@ void menu_key(menu_key_t key) {
         menu_fly();
         break;
     }
+}
+
+void menu_key(menu_key_t key) {
+    handle_key(key);
+    if (menu_takes_keys() && !leaving && !screen)
+        start_moving();
 }

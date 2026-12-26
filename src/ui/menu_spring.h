@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdbool.h>
 
-#define SPRING_TEXT 560, 43 // softer ones move past the target and back
+#define SPRING_TEXT 1600, 72 // softer ones move past the target and back
 
 typedef struct {
     float p, v, target, stiffness, damping;
@@ -20,9 +20,10 @@ static inline void spring_snap(spring_t *s, float value) {
 }
 
 static inline bool spring_step(spring_t *s, float eps, float dt) {
-    for (int k = 0; k < 4; k++) {
-        s->v += ((s->target - s->p) * s->stiffness - s->v * s->damping) * dt / 4;
-        s->p += s->v * dt / 4;
+    const int steps = (int)ceilf(dt / .004f);
+    for (int k = 0; k < steps; k++) {
+        s->v += ((s->target - s->p) * s->stiffness - s->v * s->damping) * dt / steps;
+        s->p += s->v * dt / steps;
     }
     if (fabsf(s->target - s->p) >= eps || fabsf(s->v) >= eps * 10)
         return true;
