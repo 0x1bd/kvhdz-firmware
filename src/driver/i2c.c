@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h> // for close
 
 #include <log/log.h>
@@ -29,6 +30,33 @@ static char *IIC_DEVS[IIC_PORTS] = {
 static int g_iic_fds[IIC_PORTS];
 static bool g_iic_report_once[IIC_PORTS] = {false};
 
+#define TIMEOUT_MS   200 // 5 s by default
+#define SENSOR_PORT  1   // motion sensor and HDMI out, the goggles work without them
+#define MAX_TIMEOUTS 3
+static bool sensor_port_is_stuck = false;
+
+static uint32_t now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static int transfer(int fd, struct i2c_rdwr_ioctl_data *data) {
+    static int timeouts = 0;
+    const uint32_t start = now_ms();
+    const int ret = ioctl(fd, I2C_RDWR, (unsigned long)data);
+
+    if (fd == g_iic_fds[SENSOR_PORT]) {
+        // a missing chip fails right away, only a stuck bus takes this long
+        timeouts = ret < 0 && now_ms() - start >= TIMEOUT_MS / 2 ? timeouts + 1 : 0;
+        if (timeouts == MAX_TIMEOUTS) {
+            sensor_port_is_stuck = true;
+            LOGE("Device %s is stuck, not used until the next start", IIC_DEVS[SENSOR_PORT]);
+        }
+    }
+    return ret;
+}
+
 bool iic_is_port_ready(int port) {
     if (port < 0 || port >= IIC_PORTS) {
         LOGE("Port %d contains an invalid range [0=N/A,1=Right,2=Main,3=Left]", port);
@@ -40,7 +68,7 @@ bool iic_is_port_ready(int port) {
         }
         return false;
     }
-    return true;
+    return port != SENSOR_PORT || !sensor_port_is_stuck;
 }
 
 void iic_init() {
@@ -49,7 +77,8 @@ void iic_init() {
     // Offset starts with 1 as it is not referenced thus far.
     for (int i = 1; i < IIC_PORTS; ++i) {
         g_iic_fds[i] = open(IIC_DEVS[i], O_RDONLY);
-        iic_is_port_ready(i);
+        if (iic_is_port_ready(i))
+            ioctl(g_iic_fds[i], I2C_TIMEOUT, TIMEOUT_MS / 10);
     }
 }
 
@@ -74,7 +103,7 @@ static uint8_t iic_read(int i2c_fd, uint8_t slave_address, uint16_t reg_address)
     (work_queue.msgs[1]).addr = slave_address;
     (work_queue.msgs[1]).buf = &val;
 
-    ret = ioctl(i2c_fd, I2C_RDWR, (unsigned long)&work_queue);
+    ret = transfer(i2c_fd, &work_queue);
     if (ret < 0) {
         // LOGI("iic_read[%x.%x] failed.",slave_address, reg_address);
         val = 0;
@@ -101,7 +130,7 @@ static void iic_read_n(int i2c_fd, uint8_t slave_address, uint16_t reg_address, 
     (work_queue.msgs[1]).addr = slave_address;
     (work_queue.msgs[1]).buf = reg_data;
 
-    ioctl(i2c_fd, I2C_RDWR, (unsigned long)&work_queue);
+    transfer(i2c_fd, &work_queue);
     // if(ret < 0)
     //     LOGI("iic_read_n[%x.%x] failed.",slave_address, reg_address);
 }
@@ -122,7 +151,7 @@ static int iic_write(int i2c_fd, uint8_t slave_address, uint16_t reg_address, ui
     (work_queue.msgs[0]).buf[0] = reg_address;
     (work_queue.msgs[0]).buf[1] = reg_val;
 
-    ret = ioctl(i2c_fd, I2C_RDWR, (unsigned long)&work_queue);
+    ret = transfer(i2c_fd, &work_queue);
     if (ret < 0) {
         // LOGI("iic_write[%x.%x]<-%x failed.",slave_address, reg_address, reg_val);
         ret = 0;
@@ -151,7 +180,7 @@ static int iic_write_n(int i2c_fd, uint8_t slave_address, uint8_t reg_address, u
     for (uint16_t i = 1; i <= len; i++)
         (work_queue.msgs[0]).buf[i] = reg_val[i - 1];
 
-    ret = ioctl(i2c_fd, I2C_RDWR, (unsigned long)&work_queue);
+    ret = transfer(i2c_fd, &work_queue);
     if (ret < 0) {
         // LOGI("iic_write_n[%x.%x] failed.",slave_address, reg_address);
         ret = 0;

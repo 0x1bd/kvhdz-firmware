@@ -117,7 +117,7 @@ float gyr_to_dps(int16_t gyr)
     return lsb_to_dps(gyr, 2000, bmi2_dev.resolution);
 }
 
-void get_bmi270(struct bmi2_sens_data* sensor_data)
+bool get_bmi270(struct bmi2_sens_data* sensor_data)
 {
     int8_t rslt,ready=0;
     uint16_t int_status = 0;
@@ -125,6 +125,8 @@ void get_bmi270(struct bmi2_sens_data* sensor_data)
 	while(!ready){
 	    /* To get the data ready interrupt status of accel and gyro. */
 	    rslt = bmi2_get_int_status(&int_status, &bmi2_dev);
+	    if (rslt != BMI2_OK)
+	        return false;
 	    bmi2_error_codes_print_result(rslt);
 	
 	    /* To check the data ready interrupt status and print the status for 10 samples. */
@@ -164,6 +166,7 @@ void get_bmi270(struct bmi2_sens_data* sensor_data)
 	        ready = 1;
 		}
 	}
+	return true;
 }
 
 /*!

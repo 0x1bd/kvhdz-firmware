@@ -4,6 +4,8 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
+
 #include "bmi2_defs.h"
 
 void init_bmi270();
@@ -12,7 +14,7 @@ void enable_bmi270();
 
 void disable_bmi270();
 
-void get_bmi270(struct bmi2_sens_data* sensor_data);
+bool get_bmi270(struct bmi2_sens_data* sensor_data);
 
 float acc_to_mps2(int16_t acc);
 

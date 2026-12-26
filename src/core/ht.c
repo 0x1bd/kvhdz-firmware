@@ -193,16 +193,17 @@ void ht_detect_motion() {
     }
 }
 
-static void get_imu_data() {
+static bool get_imu_data() {
     static int dec_cnt = 0;
+    bool answers = true;
 
 #ifndef EMULATOR_BUILD
-    get_bmi270(&ht_data.sensor_data);
+    answers = get_bmi270(&ht_data.sensor_data);
 #endif
 
     dec_cnt++;
     if (dec_cnt != AHRS_UPDATE_FREQUENCY)
-        return; // calibrate dec_cnt to make sure the following code runs at 1Hz
+        return answers; // calibrate dec_cnt to make sure the following code runs at 1Hz
     dec_cnt = 0;
 
     static struct bmi2_sens_axes_data gyr_last;
@@ -212,18 +213,19 @@ static void get_imu_data() {
     const int16_t dz = ht_data.sensor_data.gyr.z - gyr_last.z;
     const uint32_t diff = dx * dx + dy * dy + dz * dz;
 
-    is_moving = (diff > MOTION_GYRO_THR) || g_key > 0;
+    is_moving = !answers || (diff > MOTION_GYRO_THR) || g_key > 0; // the screen stays on without the sensor
     // LOGD("diff: %d g_key: %d is_moving: %d", diff, g_key, is_moving);
 
     g_key = 0;
     gyr_last = ht_data.sensor_data.gyr;
 
     has_motion_data = true;
+    return answers;
 }
 
 static void timer_callback_imu(union sigval timer_data) {
-    get_imu_data();
-    calculate_orientation();
+    if (get_imu_data())
+        calculate_orientation();
 }
 
 /////////////////////////////////////////////////////////////////////////////////
