@@ -92,7 +92,7 @@ const setting_t g_setting_defaults = {
     },
     .menu = {
         .remember_place = true,
-        .hold_goes_back = false,
+        .hold_goes_back = true,
     },
     .osd = {
         .orbit = 2,

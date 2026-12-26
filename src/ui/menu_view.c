@@ -39,7 +39,7 @@
 #define SCALE_WIDTH  480
 #define MAX_TICKS    80
 #define MAX_CHANNELS ANALOG_CHANNEL_NUM
-#define MAX_VISIBLE  MENU_LIST_MAX
+#define MAX_VISIBLE  (MENU_LIST_MAX + 1) // and Back
 
 enum {
     SLOT_BARS = 0,
@@ -72,6 +72,7 @@ static int value_before = 0;
 static const menu_item_t *opened = NULL, *live = NULL;
 static int item_above = 0;
 static const menu_screen_t *screen = NULL;
+static const menu_item_t back_item = {.name = "Back", .type = MENU_ACTION};
 
 static spring_t s_slab, s_row, s_item, s_value, s_map, s_open, s_edit, s_bar[MAX_CHANNELS];
 static spring_t *const springs[] = {&s_slab, &s_row, &s_item, &s_value, &s_map, &s_open, &s_edit};
@@ -185,9 +186,11 @@ static void load_items(void) {
         const bool own_list = opened && opened->items;
         const menu_item_t *list = own_list ? opened->items : menu_topics[row - 1].items;
         const int count = own_list ? opened->count : menu_topics[row - 1].count;
-        for (int i = 0; i < count && visible_count < MAX_VISIBLE; i++)
+        for (int i = 0; i < count; i++)
             if (menu_item_shown(&list[i]))
                 visible[visible_count++] = &list[i];
+        if (level)
+            visible[visible_count++] = &back_item;
     }
     item = LV_CLAMP(0, item, LV_MAX(0, visible_count - 1));
 }
@@ -484,7 +487,7 @@ static void take_screen(void) {
     load_channels();
     if (!keep_place) {
         cursor = tuned_index();
-        row = 0, level = has_channels(), opened = NULL;
+        row = 0, level = 0, opened = NULL;
         for (int i = 0; i < channel_count; i++)
             spring_snap(&s_bar[i], 0);
     }
@@ -578,6 +581,7 @@ static void follow_autoscan(void) {
 
     autoscan = false;
     cursor = first;
+    level = 1;
     changed = true;
     if (found == 1) {
         tune(first);
@@ -701,6 +705,8 @@ static void edit(void) {
     spring_snap(&s_value, value_before);
 }
 
+static void back(void);
+
 static void press(void) {
     const menu_item_t *m = current();
 
@@ -719,6 +725,10 @@ static void press(void) {
     if (level == 2) {
         menu_item_save(m);
         level = 1;
+        return;
+    }
+    if (m == &back_item) {
+        back();
         return;
     }
 
@@ -771,11 +781,13 @@ static void back(void) {
     } else if (level) {
         if (!row)
             cursor = tuned_index();
-        else if (!g_setting.menu.remember_place)
-            open_list();
+        else if (!g_setting.menu.remember_place || current() == &back_item)
+            last_item[row] = 0, open_list();
         level--;
+    } else if (row) {
+        row = 0;
     } else {
-        menu_show_channels();
+        menu_fly();
     }
 }
 

@@ -34,11 +34,11 @@ Their files have `EXPERIMENTAL` in the name.
 - Video list with previews. You can play, mark and delete recordings
 - ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX (not on the normal BoxPro)
 - Short messages on screen, like `Recording started` or `SD card full`
-- Channel, voltage, recording time and signal in a strip at the top while flying
+- Channel, voltage, recording time and signal at the top while flying, without a background
 - The battery warning gets stronger the emptier the battery is
 - Own start screen with a loading bar, and faster start times
 
-You can pick what the OSD strip shows and move it in `OSD` > `Goggle info`. Press the dial while flying to hide it. Warnings still show.
+You can pick what the goggle OSD shows, move it and change its size in `OSD` > `Goggle info`. Press the dial while flying to hide it. Warnings still show.
 
 ### Fixes
 
@@ -54,12 +54,12 @@ You can pick what the OSD strip shows and move it in `OSD` > `Goggle info`. Pres
 | --- | --- |
 | Turn the dial | Select |
 | Press the dial | Open / change |
-| Hold the dial | Fly |
-| Right button | Back |
+| Hold the dial | Back, or fly from the top of the menu |
+| Right button | The same as holding the dial |
 
 Don't want it to scan at every start? Set `System` > `At start` to `Menu` or `Live video`.
 
-To use the menu with only the dial, set `Goggles` > `Buttons` > `Hold in menu` to `Back`. To fly, go back to the channels and press.
+Every list also ends with `Back`. If holding the dial should always start flying, set `Goggles` > `Buttons` > `Hold in menu` to `Fly`.
 
 Lists open where you left them. You can disable this under `System` > `Remember place`.
 
@@ -69,7 +69,7 @@ Turn the dial or press the button on the start screen to see the kernel logs. If
 
 ### Signal meter
 
-The signal in the strip can be adjusted to your analog setup in `System` > `Signal meter`. It measures on the analog channel you're on.
+The signal meter can be adjusted to your analog setup in `System` > `Signal meter`. It measures on the analog channel you're on.
 
 1. Turn your drone off and select `Drone off`.
 2. Turn it on, keep it close and select `Drone on`.
