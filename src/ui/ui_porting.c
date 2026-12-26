@@ -93,9 +93,8 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
 #ifndef EMULATOR_BUILD
     for (lv_coord_t y = area->y1 + disp_orbit_y; y <= area->y2; y++) {
         fbdev.fb_mem_offset = (y * (disp_drv.hor_res - DISP_OVERSCAN) + disp_orbit_x) * 4;
-        fbdev.fb_fix.smem_len = 4 * (area->x2 - area->x1 + 1 - DISP_OVERSCAN);
         if (y < scaled(keep_y1) || y >= scaled(keep_y2))
-            memcpy(fbdev.fb_mem + fbdev.fb_mem_offset, ((char *)color_p), fbdev.fb_fix.smem_len);
+            memcpy(fbdev.fb_mem + fbdev.fb_mem_offset, ((char *)color_p), 4 * (area->x2 - area->x1 + 1 - DISP_OVERSCAN));
         color_p += (area->x2 - area->x1 + 1);
     }
 
@@ -237,11 +236,13 @@ void ui_flip_start(void) {
 #ifndef EMULATOR_BUILD
     const uint32_t line = fbdev.fb_fix.line_length;
     pthread_t thread;
-    if (line && BUFFER_BYTES % line == 0)
-        while (flip.buffers < BUFFERS && flip.buffers * BUFFER_BYTES / line + fbdev.fb_var.yres <= fbdev.fb_var.yres_virtual)
+    fbdev.fb_var.yoffset = 0;
+    if (line && BUFFER_BYTES % line == 0 && fbdev.fb_var.xres >= DISP_HOR_RES_FHD && fbdev.fb_var.yres >= DISP_VER_RES_FHD)
+        while (flip.buffers < BUFFERS && flip.buffers * BUFFER_BYTES / line + fbdev.fb_var.yres <= fbdev.fb_var.yres_virtual &&
+               (flip.buffers + 1) * BUFFER_BYTES <= fbdev.fb_fix.smem_len)
             flip.buffers++;
     LOGI("%d screen buffers, %dx%d, %d rows", flip.buffers, fbdev.fb_var.xres, fbdev.fb_var.yres, fbdev.fb_var.yres_virtual);
-    if (flip.buffers < 2)
+    if (flip.buffers < 2 || ioctl(fbdev.fb, FBIOPAN_DISPLAY, &fbdev.fb_var))
         return;
     if (pthread_create(&thread, NULL, flip_thread, NULL))
         return;
