@@ -81,6 +81,8 @@ void esp32_init() {
 }
 
 void enable_esp32() {
+    if (fd_esp32 != -1)
+        return;
     fd_esp32 = uart_open(3);
     if (fd_esp32 != -1) {
         LOGI("[ESP32] Powering on");

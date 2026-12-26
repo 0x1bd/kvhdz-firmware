@@ -82,9 +82,6 @@ void start_running(void) {
     } else if (g_source_info.source == SOURCE_HDZERO && g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_ON && g_init_done == 0) {
         menu_autoscan();
     }
-
-    if (g_setting.elrs.enable)
-        enable_esp32();
 }
 
 static void device_init(void) {
@@ -197,8 +194,16 @@ int main(int argc, char *argv[]) {
 
     // 10. Execute main loop
     g_init_done = 1;
+    const uint32_t start = time_ms();
+    bool elrs_started = false;
     for (;;) {
         pthread_mutex_lock(&lvgl_mutex);
+        // the backpack can hang if it starts together with the receiver
+        if (!elrs_started && time_ms() - start > 5000 && !menu_is_working()) {
+            elrs_started = true;
+            if (g_setting.elrs.enable)
+                enable_esp32();
+        }
         // a firmware update must not be disturbed
         if (!menu_is_working()) {
             sleep_reminder();
