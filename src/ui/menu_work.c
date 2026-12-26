@@ -11,6 +11,7 @@
 static menu_work_t work;
 static menu_result_t result;
 static atomic_bool working;
+static bool asking;
 static spring_t s_done;
 
 static void *run(void *arg) {
@@ -19,23 +20,36 @@ static void *run(void *arg) {
     return NULL;
 }
 
+static void start(void) {
+    pthread_t thread;
+    asking = false;
+    working = true;
+    if (pthread_create(&thread, NULL, run, NULL)) {
+        result = (menu_result_t){"Failed", "Please try again"};
+        working = false;
+        return;
+    }
+    pthread_detach(thread);
+}
+
 static bool frame(float dt, bool repaint) {
     static int last_percent = -1;
-    static bool last_working = false;
+    static bool last_working = false, last_asking = false;
     const bool on = working;
     const int percent = on && work.progress ? work.progress() : 0;
 
-    if (!on && !result.title) {
+    if (!on && !asking && !result.title) {
         menu_open_screen(NULL);
         return true;
     }
     spring_to(&s_done, percent, 60, 16);
     const bool go = spring_step(&s_done, .1f, dt);
-    if (!go && !repaint && percent == last_percent && on == last_working)
+    if (!go && !repaint && percent == last_percent && on == last_working && asking == last_asking)
         return false;
-    last_percent = percent, last_working = on;
+    last_percent = percent, last_working = on, last_asking = asking;
 
-    const char *title = on ? work.title : result.title, *line = on ? work.line : result.line;
+    const char *title = asking ? work.ask : on ? work.title : result.title;
+    const char *line = asking ? work.ask_line : on ? work.line : result.line;
     draw_slot(0);
     draw_logo();
     draw_slab(36, 334);
@@ -53,7 +67,12 @@ static bool frame(float dt, bool repaint) {
 }
 
 static void key(menu_key_t key) {
-    if (working) {
+    if (asking) {
+        if (key == MENU_KEY_PRESS)
+            start();
+        else if (key == MENU_KEY_BACK || key == MENU_KEY_HOLD)
+            menu_open_screen(NULL);
+    } else if (working) {
         if (work.cancel && key != MENU_KEY_NEXT && key != MENU_KEY_PREV)
             work.cancel();
     } else if (!result.stay) {
@@ -64,19 +83,14 @@ static void key(menu_key_t key) {
 static const menu_screen_t work_screen = {frame, key};
 
 void menu_work(const menu_work_t *w) {
-    pthread_t thread;
     if (working)
         return;
     work = *w;
-    working = true;
+    asking = work.ask;
     spring_snap(&s_done, 0);
+    if (!asking)
+        start();
     menu_open_screen(&work_screen);
-    if (pthread_create(&thread, NULL, run, NULL)) {
-        result = (menu_result_t){"Failed", "Please try again"};
-        working = false;
-        return;
-    }
-    pthread_detach(thread);
 }
 
 bool menu_is_working(void) {

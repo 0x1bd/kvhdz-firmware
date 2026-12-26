@@ -16,6 +16,7 @@ typedef enum {
     HUD_RECORDING, // a red dot before the text
     HUD_SIGNAL,    // level[0] is 0 to 5
     HUD_ANTENNAS,  // bars levels, 0 to 5
+    HUD_METER,     // level[0] is 0 to 100
 } hud_kind_t;
 
 typedef struct {

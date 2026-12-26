@@ -38,7 +38,7 @@ Their files have `EXPERIMENTAL` in the name.
 - The battery warning gets stronger the emptier the battery is
 - Own start screen with a loading bar, and faster start times
 
-You can pick what the goggle OSD shows, move it and change its size in `OSD` > `Goggle info`. Press the dial while flying to hide it. Warnings still show.
+You can pick what the goggle OSD shows, move it and change its size in `OSD` > `Goggle OSD`. Press the dial while flying to hide it. Warnings still show.
 
 ### Fixes
 
@@ -69,7 +69,7 @@ Turn the dial or press the button on the start screen to see the kernel logs. If
 
 ### Signal meter
 
-The signal meter can be adjusted to your analog setup in `System` > `Signal meter`. It measures on the analog channel you're on.
+The signal meter can be adjusted to your analog setup in `System` > `Signal meter`. It tells you what to do before each step and measures on the analog channel you're on.
 
 1. Turn your drone off and select `Drone off`.
 2. Turn it on, keep it close and select `Drone on`.

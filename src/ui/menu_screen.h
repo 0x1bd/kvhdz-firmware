@@ -26,6 +26,7 @@ typedef struct {
     menu_result_t (*run)(void); // in its own thread
     int (*progress)(void);      // percent, optional
     void (*cancel)(void);       // optional
+    const char *ask, *ask_line; // optional, waits for a press first
 } menu_work_t;
 
 void menu_work(const menu_work_t *work);

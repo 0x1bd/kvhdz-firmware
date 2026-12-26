@@ -125,7 +125,7 @@ void text_videos(char *buf, int len, int value) {
 // The names are in the order of the lists in input_actions.c
 
 const char *const dial_names[] = {"Nothing", "Channel", "Fan", "Screen", NULL};
-const char *const button_names[] = {"Nothing", "OSD on, off", "Menu", "Record", "Center head", "Calibrate head", "Sleep", "Fan", "Star", "HDZero, analog", "Next source", NULL};
+const char *const button_names[] = {"Nothing", "OSD on, off", "Menu", "Record", "Center head", "Calibrate head", "Sleep", "Fan", "Mark", "HDZero, analog", "Next source", NULL};
 
 int get_roller(void) {
     return input_action_index(rollerActions, rollerActionCount, g_setting.inputs.roller);
@@ -207,6 +207,8 @@ void reset_row(void) {
     }
     g_setting.osd.row = g_setting_defaults.osd.row;
     save_row();
+    g_setting.osd.signal_bar = g_setting_defaults.osd.signal_bar;
+    ini_putl("osd", "signal_bar", g_setting.osd.signal_bar, SETTING_INI);
     g_setting.osd.size = g_setting_defaults.osd.size;
     ini_putl("osd", "size", g_setting.osd.size, SETTING_INI);
 }
@@ -307,18 +309,16 @@ static menu_result_t do_measure_signal(void) {
     return nothing;
 }
 
-static const char *on_channel(const char *what) {
-    static char line[48];
-    snprintf(line, sizeof(line), "%s %s", channel2str(0, 0, g_setting.source.analog_channel), what);
-    return line;
-}
+static const char ask_line[] = "Take the goggle antennas off, then press";
 
 void measure_silence(void) {
-    menu_work(&(menu_work_t){"Measuring", on_channel("without a drone"), do_measure_silence});
+    menu_work(&(menu_work_t){"Measuring", "Wait a moment", do_measure_silence, .ask = "Turn your drone off", .ask_line = ask_line});
 }
 
 void measure_signal(void) {
-    menu_work(&(menu_work_t){"Measuring", on_channel("with your drone close by"), do_measure_signal});
+    static char ask[48];
+    snprintf(ask, sizeof(ask), "Drone on %s, 25 mW, 2 m away", channel2str(0, 0, g_setting.source.analog_channel));
+    menu_work(&(menu_work_t){"Measuring", "Wait a moment", do_measure_signal, .ask = ask, .ask_line = ask_line});
 }
 
 void text_silence(char *buf, int len, int value) {

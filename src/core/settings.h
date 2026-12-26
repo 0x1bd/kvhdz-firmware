@@ -198,6 +198,7 @@ typedef struct {
     setting_osd_goggle_element_t element[OSD_GOGGLE_NUM];
     setting_osd_goggle_element_positions_t row; // all elements in one row
     int size;                                   // 0 to 2
+    int signal_bar;
 } setting_osd_t;
 
 typedef struct {

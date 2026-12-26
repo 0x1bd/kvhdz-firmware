@@ -273,6 +273,7 @@ static const menu_item_t info[] = {
     {SHOWN("Date", CLOCK_DATE, "clock_date")},
     {SHOWN("Low battery", BATTERY_LOW, "battery_low")},
     {SHOWN("Goggle temp", VRX_TEMP, "vrx_temp")},
+    {CHOICE("Signal style", osd.signal_bar, "osd", "signal_bar", "Steps", "Bar")},
     {CHOICE("Size", osd.size, "osd", "size", "Small", "Normal", "Large")},
     {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},
     {.name = "Up, down", .type = MENU_NUMBER, .max = 666, .step = 2, .get = get_row_y, .set = set_row_y, .saved = save_row},
@@ -284,7 +285,7 @@ static const menu_item_t osd[] = {
     {CHOICE("Aspect ratio", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9")},
     {CHOICE("Orbit", osd.orbit, "osd", "orbit", "Off", "Low", "High"), .changed = apply_orbit},
     {CHOICE("Voltage", power.osd_display_mode, "power", "osd_display_mode", "Battery", "One cell")},
-    {LIVE("Goggle info", APP_STATE_OSD_ELEMENT_PREV), .items = info, .count = COUNT(info), .shown = has_live_video, .at_top = osd_row_is_low},
+    {LIVE("Goggle OSD", APP_STATE_OSD_ELEMENT_PREV), .items = info, .count = COUNT(info), .shown = has_live_video, .at_top = osd_row_is_low},
 };
 
 static const menu_item_t battery[] = {

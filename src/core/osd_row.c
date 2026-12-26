@@ -62,6 +62,8 @@ static int signal_level(void) {
     if (high <= low)
         return 0;
     const float level = (rtc6715.rssi - low) * 5.f / (high - low);
+    if (g_setting.osd.signal_bar)
+        return LV_CLAMP(0, lroundf(level * 4) * 5, 100);
     if (fabsf(level - shown) > .7f) // doesn't flicker between two levels
         shown = LV_CLAMP(0, lroundf(level), 5);
     return shown;
@@ -103,18 +105,19 @@ static void add_recording(hud_t *hud) {
 
 static void add_reception(hud_t *hud, bool hdzero, bool analog) {
     if (wanted(OSD_GOGGLE_VLQ, hdzero || analog)) {
+        const bool bar = g_setting.osd.signal_bar;
         int signal = 0;
         if (analog)
             signal = signal_level();
         else if (hdzero && (rx_status[0].rx_valid || rx_status[1].rx_valid))
-            signal = (LV_MIN(link_quality, 8) * 5 + 7) / 8;
-        menu_hud_item(hud, HUD_SIGNAL, DRAW_WHITE, "")->level[0] = signal;
+            signal = bar ? LV_MIN(link_quality, 8) * 100 / 8 : (LV_MIN(link_quality, 8) * 5 + 7) / 8;
+        menu_hud_item(hud, bar ? HUD_METER : HUD_SIGNAL, DRAW_WHITE, "")->level[0] = signal;
     }
 
     int level[4], bars = 0;
     for (int i = 0; i < 4; i++)
         if (wanted(OSD_GOGGLE_ANT0 + i, hdzero))
-            level[bars++] = RSSI2Ant(rx_status[i / 2].rx_rssi[!(i % 2)]) - 1;
+            level[bars++] = rx_status[i / 2].rx_valid ? RSSI2Ant(rx_status[i / 2].rx_rssi[!(i % 2)]) - 1 : 0;
     if (bars) {
         hud_item_t *item = menu_hud_item(hud, HUD_ANTENNAS, DRAW_WHITE, "");
         item->bars = bars;

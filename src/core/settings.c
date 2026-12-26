@@ -407,6 +407,7 @@ void settings_load(void) {
     }
 
     const setting_osd_goggle_element_positions_t *row = &g_setting_defaults.osd.row;
+    g_setting.osd.signal_bar = ini_getl("osd", "signal_bar", g_setting_defaults.osd.signal_bar, SETTING_INI);
     g_setting.osd.size = ini_getl("osd", "size", g_setting_defaults.osd.size, SETTING_INI);
     g_setting.osd.row.mode_4_3.x = ini_getl("osd", "element_row_pos_4_3_x", row->mode_4_3.x, SETTING_INI);
     g_setting.osd.row.mode_4_3.y = ini_getl("osd", "element_row_pos_4_3_y", row->mode_4_3.y, SETTING_INI);

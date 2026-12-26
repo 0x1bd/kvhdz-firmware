@@ -18,6 +18,7 @@
 #define BAR_W     7
 #define BAR_STEP  11
 #define SIGNAL    5 // bars
+#define METER     110
 #define OUTLINE   2
 #define MARGIN    8
 
@@ -36,6 +37,8 @@ hud_item_t *menu_hud_item(hud_t *hud, hud_kind_t kind, uint32_t color, const cha
 static float item_width(const hud_item_t *item) {
     if (item->kind == HUD_SIGNAL)
         return SIGNAL * BAR_STEP;
+    if (item->kind == HUD_METER)
+        return METER;
     if (item->kind == HUD_ANTENNAS)
         return item->bars * BAR_STEP;
 
@@ -58,6 +61,12 @@ static void draw_hud_item(const hud_item_t *item, float x, float base, float s) 
             draw_bar(mid, base - full, base, BAR_W * s, DRAW_GRAY);
             draw_bar(mid, base - filled, base, BAR_W * s, item->color);
         }
+        return;
+    }
+    if (item->kind == HUD_METER) {
+        const int w = lroundf(METER * s), h = lroundf(16 * s), left = lroundf(x), top = lroundf(base - (high + h) / 2);
+        draw_box(left, top, w, h, DRAW_GRAY);
+        draw_box(left, top, w * item->level[0] / 100, h, item->color);
         return;
     }
     if (item->kind == HUD_RECORDING) {
