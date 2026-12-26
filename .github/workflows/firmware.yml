@@ -19,15 +19,20 @@ jobs:
       - name: Build
         run: |
           bash setup.sh automated_build
-          make -C build_boxpro -j$(nproc)
+          for goggles in boxpro goggle goggle2; do
+            make -C build_$goggles -j$(nproc)
+          done
 
       - name: Check
-        run: bash utilities/check_firmware.sh build_boxpro/out/HDZERO_BOXPRO-*.bin
+        run: |
+          for goggles in boxpro goggle goggle2; do
+            bash utilities/check_firmware.sh build_$goggles/out/HDZERO_*.bin
+          done
 
       - uses: actions/upload-artifact@v7
         with:
           name: firmware
-          path: build_boxpro/out/HDZERO_BOXPRO-*.bin
+          path: build_*/out/HDZERO_*.bin
 
       - name: Release
         if: github.ref_type == 'tag'
@@ -36,4 +41,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           bash utilities/release_notes.sh "$TAG" > notes.md
-          gh release create "$TAG" build_boxpro/out/HDZERO_BOXPRO-*.bin --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md
+          gh release create "$TAG" build_*/out/HDZERO_*.bin --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md

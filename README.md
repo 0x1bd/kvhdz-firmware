@@ -8,7 +8,7 @@ https://github.com/user-attachments/assets/2fcc1c2e-ac1f-4b81-8dd3-6e4c7f466465
 Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi.
 
 **Goggle 1 and 2 support is experimental.** It builds and runs in the emulator, but nobody has tested it on real goggles yet.
-There is no ready-made download for them, you have to [build it yourself](#build).
+Their files have `EXPERIMENTAL` in the name.
 
 **[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)** and see [how to install it](#install).
 
@@ -76,8 +76,16 @@ The signal in the strip can be adjusted to your analog setup in `System` > `Sign
 
 ## Install
 
-1. Download the `HDZERO_BOXPRO-kvxd-….bin` file from the
+1. Download the file for your goggles from the
    [latest release](https://github.com/0x1bd/kvhdz-firmware/releases/latest) and copy it to your SD card. Don't rename it.
+
+   | Goggles | File |
+   | --- | --- |
+   | BoxPro | `HDZERO_BOXPRO-kvxd-….bin` |
+   | Goggle 1 | `HDZERO_GOGGLE-EXPERIMENTAL-kvxd-….bin` |
+   | Goggle 2 | `HDZERO_GOGGLE2-EXPERIMENTAL-kvxd-….bin` |
+
+   Only copy the file for your goggles. The official Goggle 1 firmware also lists Goggle 2 files.
 2. Use a **charged** battery. Don't lose power while it's flashing.
 3. Go to `System` > `Firmware` > `Update` and select the file. On the official firmware it's `Firmware` > `Update Goggle`.
 4. Wait for "Update complete", then turn the goggles off and on again.
@@ -85,7 +93,7 @@ The signal in the strip can be adjusted to your analog setup in `System` > `Sign
 > [!NOTE]
 > The menu can be laggy for a second on the first start after an update. It should be smooth on the next start.
 
-To go back, install an official BoxPro firmware the same way.
+To go back, install an official firmware for your goggles the same way.
 
 > [!NOTE]
 > The start screen puts one small file into the goggles' file system, `/etc/init.d/rc.log`. This file stays behind if you switch to another firmware, but shouldn't affect anything.
@@ -100,7 +108,7 @@ This only works if the goggles still start up.
 
 1. Unpack the `.bin` file, it's just a tar archive.
 2. Copy the two chip files to the root of the SD card. They have to be named `HDZBOXPRO_RX.bin` and
-   `HDZBOXPRO_VA.bin`.
+   `HDZBOXPRO_VA.bin`, or `HDZGOGGLE_RX.bin` and `HDZGOGGLE_VA.bin` on Goggle 1 and 2.
 3. Turn the goggles on with the card inserted and wait a few minutes.
 
 The files are deleted from the card when it's done.
