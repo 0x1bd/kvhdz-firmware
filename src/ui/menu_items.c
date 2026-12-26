@@ -273,6 +273,7 @@ static const menu_item_t info[] = {
     {SHOWN("Date", CLOCK_DATE, "clock_date")},
     {SHOWN("Low battery", BATTERY_LOW, "battery_low")},
     {SHOWN("Goggle temp", VRX_TEMP, "vrx_temp")},
+    {CHOICE("Size", osd.size, "osd", "size", "Small", "Normal", "Large")},
     {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},
     {.name = "Up, down", .type = MENU_NUMBER, .max = 666, .step = 2, .get = get_row_y, .set = set_row_y, .saved = save_row},
     {ACTION("Reset all", reset_row), .confirm = true},

@@ -8,28 +8,32 @@ extern "C" {
 #include <stdint.h>
 
 #define MENU_HUD_W 1280
-#define MENU_HUD_H 54
-#define HUD_ITEMS  14
+#define MENU_HUD_H 50
+#define HUD_ITEMS  18
+
+typedef enum {
+    HUD_TEXT,
+    HUD_RECORDING, // a red dot before the text
+    HUD_SIGNAL,    // level[0] is 0 to 5
+    HUD_ANTENNAS,  // bars levels, 0 to 5
+} hud_kind_t;
 
 typedef struct {
+    hud_kind_t kind;
     char text[28];
     uint32_t color;
     bool changing; // keeps room for the widest digits, so that the rest stays in place
-    int bars, level[4]; // 0 to 5, drawn after the text
+    int bars, level[4];
 } hud_item_t;
 
 typedef struct {
-    int x;          // where the text starts
-    float scale;    // 1 = full height, gets smaller if there is too much to show
-    char front[12]; // empty = none
+    int x;       // where the first item starts
+    float scale; // 1 = full height, gets smaller if there is too much to show
     hud_item_t items[HUD_ITEMS];
     int count;
-    char warnings[3][28];
-    int warning_count;
 } hud_t;
 
-hud_item_t *menu_hud_item(hud_t *hud, uint32_t color, const char *fmt, ...);
-void menu_hud_warning(hud_t *hud, const char *fmt, ...);
+hud_item_t *menu_hud_item(hud_t *hud, hud_kind_t kind, uint32_t color, const char *fmt, ...);
 
 typedef struct {
     int x, w, h; // w 0 = nothing to show

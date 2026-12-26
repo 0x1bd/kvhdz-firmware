@@ -196,7 +196,8 @@ typedef struct {
     setting_osd_show_at_startup_t startup_visibility;
     bool is_visible;
     setting_osd_goggle_element_t element[OSD_GOGGLE_NUM];
-    setting_osd_goggle_element_positions_t row; // BoxPro, all elements in one row
+    setting_osd_goggle_element_positions_t row; // all elements in one row
+    int size;                                   // 0 to 2
 } setting_osd_t;
 
 typedef struct {

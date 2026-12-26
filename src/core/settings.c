@@ -100,15 +100,16 @@ const setting_t g_setting_defaults = {
         .startup_visibility = SETTING_OSD_SHOW_AT_STARTUP_SHOW,
         .is_visible = true,
         .row = {.mode_4_3 = {.x = 92, .y = 0}, .mode_16_9 = {.x = 40, .y = 0}},
+        .size = 1,
         .element = {
             // OSD_GOGGLE_TOPFAN_SPEED
             {
-                .show = true,
+                .show = false,
                 .position = {.mode_4_3 = {.x = 160, .y = 0}, .mode_16_9 = {.x = 0, .y = 0}},
             },
             // OSD_GOGGLE_LATENCY_LOCK
             {
-                .show = true,
+                .show = false,
                 .position = {.mode_4_3 = {.x = 200, .y = 0}, .mode_16_9 = {.x = 40, .y = 0}},
             },
             // OSD_GOGGLE_VTX_TEMP
@@ -406,6 +407,7 @@ void settings_load(void) {
     }
 
     const setting_osd_goggle_element_positions_t *row = &g_setting_defaults.osd.row;
+    g_setting.osd.size = ini_getl("osd", "size", g_setting_defaults.osd.size, SETTING_INI);
     g_setting.osd.row.mode_4_3.x = ini_getl("osd", "element_row_pos_4_3_x", row->mode_4_3.x, SETTING_INI);
     g_setting.osd.row.mode_4_3.y = ini_getl("osd", "element_row_pos_4_3_y", row->mode_4_3.y, SETTING_INI);
     g_setting.osd.row.mode_16_9.x = ini_getl("osd", "element_row_pos_16_9_x", row->mode_16_9.x, SETTING_INI);

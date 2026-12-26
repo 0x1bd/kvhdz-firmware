@@ -1,5 +1,6 @@
 #include "core/osd_row.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -55,12 +56,15 @@ static bool wanted(osd_goggle_element_e element, bool has_value) {
     return *show && (has_value || menu_is_at(show));
 }
 
-static int signal_percent(void) {
+static int signal_level(void) {
+    static int shown = 0;
     const int low = g_setting.analog_rssi.calib_min, high = g_setting.analog_rssi.calib_max;
     if (high <= low)
         return 0;
-    const int percent = (rtc6715.rssi - low) * 100 / (high - low);
-    return (LV_CLAMP(0, percent, 100) + 2) / 5 * 5;
+    const float level = (rtc6715.rssi - low) * 5.f / (high - low);
+    if (fabsf(level - shown) > .7f) // doesn't flicker between two levels
+        shown = LV_CLAMP(0, lroundf(level), 5);
+    return shown;
 }
 
 static void add_battery(hud_t *hud, bool visible, bool warn) {
@@ -73,9 +77,9 @@ static void add_battery(hud_t *hud, bool visible, bool warn) {
         snprintf(volt, sizeof(volt), "%d.%dV", mv / 1000, mv % 1000 / 100);
 
     if (warn)
-        menu_hud_warning(hud, "Low battery %s", volt);
+        menu_hud_item(hud, HUD_TEXT, ALERT, "Low battery %s", volt)->changing = true;
     else if (visible && wanted(OSD_GOGGLE_BATTERY_VOLTAGE, true))
-        menu_hud_item(hud, battery_is_low() ? ALERT : battery_get_color(DRAW_WHITE), "%s", volt);
+        menu_hud_item(hud, HUD_TEXT, battery_is_low() ? ALERT : battery_get_color(DRAW_WHITE), "%s", volt)->changing = true;
 }
 
 static void add_recording(hud_t *hud) {
@@ -90,35 +94,38 @@ static void add_recording(hud_t *hud) {
         return;
     const int s = dvr_is_recording ? lv_tick_elaps(since) / 1000 : 0;
     if (no_card)
-        menu_hud_item(hud, DRAW_WHITE, "No SD card");
+        menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "No SD");
     else if (s < 3600)
-        menu_hud_item(hud, DRAW_WHITE, "REC %d:%02d", s / 60, s % 60)->changing = true;
+        menu_hud_item(hud, HUD_RECORDING, DRAW_WHITE, "%d:%02d", s / 60, s % 60)->changing = true;
     else
-        menu_hud_item(hud, DRAW_WHITE, "REC %d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)->changing = true;
+        menu_hud_item(hud, HUD_RECORDING, DRAW_WHITE, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)->changing = true;
 }
 
 static void add_reception(hud_t *hud, bool hdzero, bool analog) {
-    if (analog && wanted(OSD_GOGGLE_VLQ, true))
-        menu_hud_item(hud, DRAW_LIGHT, "Signal %d%%", signal_percent())->changing = true;
-    else if (wanted(OSD_GOGGLE_VLQ, hdzero))
-        menu_hud_item(hud, DRAW_LIGHT, "Signal %d/8", rx_status[0].rx_valid || rx_status[1].rx_valid ? LV_MIN(link_quality, 8) : 0);
+    if (wanted(OSD_GOGGLE_VLQ, hdzero || analog)) {
+        int signal = 0;
+        if (analog)
+            signal = signal_level();
+        else if (hdzero && (rx_status[0].rx_valid || rx_status[1].rx_valid))
+            signal = (LV_MIN(link_quality, 8) * 5 + 7) / 8;
+        menu_hud_item(hud, HUD_SIGNAL, DRAW_WHITE, "")->level[0] = signal;
+    }
 
     int level[4], bars = 0;
     for (int i = 0; i < 4; i++)
         if (wanted(OSD_GOGGLE_ANT0 + i, hdzero))
             level[bars++] = RSSI2Ant(rx_status[i / 2].rx_rssi[!(i % 2)]) - 1;
     if (bars) {
-        hud_item_t *item = menu_hud_item(hud, DRAW_LIGHT, "Ant");
+        hud_item_t *item = menu_hud_item(hud, HUD_ANTENNAS, DRAW_WHITE, "");
         item->bars = bars;
-        memcpy(item->level, level, sizeof(level));
+        memcpy(item->level, level, bars * sizeof(level[0]));
     }
 
     const bool has_temp = hdzero && vtxTempInfo & 0x80;
     if (wanted(OSD_GOGGLE_VTX_TEMP, has_temp)) {
         const int heat = has_temp ? LV_CLAMP(1, vtxTempInfo & 0xF, 8) : 1;
-        menu_hud_item(hud, heat == 8 ? ALERT : heat == 7 ? 0xFF8000
-                                                         : DRAW_LIGHT,
-                      "VTX heat %d/8", heat);
+        const uint32_t color = heat == 8 ? ALERT : heat == 7 ? 0xFF8000 : DRAW_WHITE;
+        menu_hud_item(hud, HUD_TEXT, color, "VTX %d", heat);
     }
 }
 
@@ -129,9 +136,9 @@ static void add_clock(hud_t *hud) {
     if (seconds && seconds != strchr(time, ':'))
         *seconds = 0;
     if (wanted(OSD_GOGGLE_CLOCK_TIME, true))
-        menu_hud_item(hud, DRAW_LIGHT, format[0] && format[0] != ' ' ? "%s %s" : "%s", time, format);
+        menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, format[0] && format[0] != ' ' ? "%s %s" : "%s", time, format);
     if (wanted(OSD_GOGGLE_CLOCK_DATE, true))
-        menu_hud_item(hud, DRAW_LIGHT, "%s", date);
+        menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "%s", date);
 }
 
 static void collect(hud_t *hud) {
@@ -139,15 +146,18 @@ static void collect(hud_t *hud) {
     const bool hdzero = g_source_info.source == SOURCE_HDZERO, analog = g_source_info.source == SOURCE_AV_MODULE && source_has_tuner();
     const bool visible = preview || g_setting.osd.is_visible;
 
+    static const float sizes[] = {.65f, .8f, 1};
     memset(hud, 0, sizeof(*hud));
     hud->x = place()->x;
-    hud->scale = hdzero ? HDZERO_SCALE : 1;
+    hud->scale = sizes[LV_CLAMP(0, g_setting.osd.size, 2)];
+    if (hdzero)
+        hud->scale = LV_MIN(hud->scale, HDZERO_SCALE);
 
     if (channel_osd_mode & 0x80)
-        snprintf(hud->front, sizeof(hud->front), "To %s?", channel2str(hdzero, g_setting.source.hdzero_band, channel_osd_mode & 0x7F));
+        menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "To %s?", channel2str(hdzero, g_setting.source.hdzero_band, channel_osd_mode & 0x7F));
     else if (visible && (hdzero || analog) && wanted(OSD_GOGGLE_CHANNEL, true))
-        snprintf(hud->front, sizeof(hud->front), "%s",
-                 channel2str(hdzero, g_setting.source.hdzero_band, (hdzero ? g_setting.scan.channel : g_setting.source.analog_channel) & 0x7F));
+        menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "%s",
+                      channel2str(hdzero, g_setting.source.hdzero_band, (hdzero ? g_setting.scan.channel : g_setting.source.analog_channel) & 0x7F));
 
     const bool low = battery_is_low() && g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
     add_battery(hud, visible, wanted(OSD_GOGGLE_BATTERY_LOW, low));
@@ -155,15 +165,15 @@ static void collect(hud_t *hud) {
         add_recording(hud);
         add_reception(hud, hdzero, analog);
         if (wanted(OSD_GOGGLE_LATENCY_LOCK, g_latency_locked))
-            menu_hud_item(hud, DRAW_LIGHT, "Locked");
+            menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "Locked");
         if (wanted(OSD_GOGGLE_TOPFAN_SPEED, true))
-            menu_hud_item(hud, DRAW_LIGHT, "Fan %d", fan_speed.top);
+            menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "Fan %d", fan_speed.top);
         add_clock(hud);
         if (g_setting.storage.selftest && wanted(OSD_GOGGLE_TEMP_TOP, true))
-            menu_hud_item(hud, DRAW_LIGHT, "T:%d-%d", fan_speed.top, g_temperature.top / 10);
+            menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "T:%d-%d", fan_speed.top, g_temperature.top / 10);
     }
     if (wanted(OSD_GOGGLE_VRX_TEMP, g_temperature.is_overheat))
-        menu_hud_warning(hud, "Goggles too hot");
+        menu_hud_item(hud, HUD_TEXT, ALERT, "Goggles too hot");
 }
 
 static void show(bool fhd, hud_area_t area) {
@@ -195,8 +205,8 @@ void osd_row_update(bool fhd) {
     hud_t hud;
 
     collect(&hud);
-    const bool urgent = fhd != was_fhd || hud.count != shown.count || hud.warning_count != shown.warning_count || hud.x != shown.x ||
-                        hud.scale != shown.scale || strcmp(hud.front, shown.front);
+    const bool urgent = fhd != was_fhd || hud.count != shown.count || hud.x != shown.x ||
+                        hud.scale != shown.scale || strcmp(hud.items[0].text, shown.items[0].text);
     if (urgent || (memcmp(&hud, &shown, sizeof(hud)) && lv_tick_elaps(drawn_at) >= UPDATE_MS)) {
         const hud_area_t area = menu_hud_draw(pixels, &hud);
         shown = hud;

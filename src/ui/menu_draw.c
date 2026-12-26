@@ -35,7 +35,6 @@ void draw_background(uint32_t color) {
 typedef enum { NONE,
                BAR,
                SLAB,
-               CUT,
                TEXT,
                BOX,
                IMAGE,
@@ -130,9 +129,9 @@ static void draw_moving_text(const item_t *it, int x1, int y1, int x2, int y2) {
         if (a1 >= a2 || b1 >= b2)
             continue;
 
-        // two empty pixels on both sides
-        uint8_t rows[2][256], line[260] = {0};
-        const int u1 = (int)lroundf(((left + .5f - gx) / zoom + 1.5f) * 65536) + (a1 - left) * step, width = (g->w + 1) & ~1;
+        // three empty pixels on both sides
+        uint8_t rows[2][256], line[264] = {0};
+        const int u1 = (int)lroundf(((left + .5f - gx) / zoom + 2.5f) * 65536) + (a1 - left) * step, width = (g->w + 1) & ~1;
         int v = (int)lroundf(((top_row + .5f - gy) / zoom - .5f) * 65536) + (b1 - top_row) * step, have = -100;
 
         for (int y = b1; y < b2; y++, v += step) {
@@ -144,7 +143,7 @@ static void draw_moving_text(const item_t *it, int x1, int y1, int x2, int y2) {
                 have = top;
             }
             const uint8_t *restrict r1 = rows[top & 1], *restrict r2 = rows[(top + 1) & 1];
-            uint8_t *restrict mixed = &line[2];
+            uint8_t *restrict mixed = &line[3];
             for (int i = 0; i < width; i++)
                 mixed[i] = r1[i] * high + r2[i] * low;
 
@@ -163,30 +162,6 @@ static void draw_moving_text(const item_t *it, int x1, int y1, int x2, int y2) {
 // edge of the slab
 static const float ey[4] = {0, 52, 56, 112}, ex[4] = {34, 14, 44, 0};
 
-static float edge_at(float v) {
-    const int s = v < 52 ? 0 : v < 56 ? 1
-                                      : 2;
-    return ex[s] + (ex[s + 1] - ex[s]) * (v - ey[s]) / (ey[s + 1] - ey[s]);
-}
-
-static void draw_cut_part(const item_t *it, int x1, int y1, int x2, int y2) {
-    const float zoom = it->h / 112.f, from = it->fx / 16.f, to = it->fw / 16.f;
-    for (int y = y1; y < y2; y++) {
-        float e[4];
-        for (int k = 0; k < 4; k++)
-            e[k] = edge_at((y - it->y + (k + .5f) / 4) / zoom) * zoom;
-        for (int x = x1; x < x2; x++) {
-            float a = 0;
-            for (int k = 0; k < 4; k++) {
-                const float left = it->size ? from + e[k] : from;
-                a += LV_CLAMP(0, x + 1 - left, 1) * LV_CLAMP(0, to + e[k] - x, 1);
-            }
-            if (a > 0)
-                buf[y * SW + x] = blend(buf[y * SW + x], it->color, (uint32_t)(a * 64));
-        }
-    }
-}
-
 static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
     int x1 = LV_MAX(cx, it->x), y1 = LV_MAX(cy, it->y), x2 = LV_MIN(cx2, it->x + it->w), y2 = LV_MIN(cy2, it->y + it->h);
     if (it->kind == NONE || x1 >= x2 || y1 >= y2)
@@ -204,8 +179,6 @@ static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
                 buf[y * SW + x] = a >= 1 ? c : blend(buf[y * SW + x], c, (uint32_t)(a * 256));
             }
         }
-    } else if (it->kind == CUT) {
-        draw_cut_part(it, x1, y1, x2, y2);
     } else if (it->kind == SLAB) {
         for (int y = y1; y < y2; y++) {
             float e[2];
@@ -325,11 +298,6 @@ void draw_bar(float mid, float top, float bottom, float w, uint32_t c) {
 void draw_slab(float x, int y) {
     item_t *i = put(SLAB, (int)x - 1, y, SW - (int)x + 1, DRAW_SLAB_H, DRAW_RED);
     i->fx = (int)(x * 16);
-}
-
-void draw_cut(float x, float end, int y, int h, bool cut_start, uint32_t color) {
-    item_t *i = put(CUT, (int)x, y, (int)ceilf(end + h * .4f) - (int)x + 1, h, color);
-    i->fx = (int)lroundf(x * 16), i->fw = (int)lroundf(end * 16), i->size = cut_start;
 }
 
 void draw_box(int x, int y, int w, int h, uint32_t color) {

@@ -207,6 +207,8 @@ void reset_row(void) {
     }
     g_setting.osd.row = g_setting_defaults.osd.row;
     save_row();
+    g_setting.osd.size = g_setting_defaults.osd.size;
+    ini_putl("osd", "size", g_setting.osd.size, SETTING_INI);
 }
 
 static struct rtc_date draft, loaded;

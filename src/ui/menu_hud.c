@@ -9,120 +9,113 @@
 
 #include "ui/menu_draw.h"
 
-#define BLACK      0x010101
-#define VIDEO      0xFF7F7F7F // the video is visible here
-#define FRONT_SIZE 46
-#define TEXT_SIZE  38
-#define GAP        28 // between two items
-#define PAD        20 // from the text to a cut
-#define CUT        20 // widest part of a cut
-#define SLIVER     9  // black line between two red parts
-#define BAR_STEP   11
-#define MARGIN     8
-#define EDGE       140 // closer to the screen edge than this, the strip starts there
+#define BLACK     0xFF010101
+#define VIDEO     0xFF7F7F7F // the video is visible here
+#define TEXT_SIZE 40
+#define CAPITAL   28 // height of a capital letter
+#define GAP       26 // between two items
+#define DOT       18
+#define BAR_W     7
+#define BAR_STEP  11
+#define SIGNAL    5 // bars
+#define OUTLINE   2
+#define MARGIN    8
 
-typedef struct {
-    float x, end;
-} part_t;
-
-hud_item_t *menu_hud_item(hud_t *hud, uint32_t color, const char *fmt, ...) {
+hud_item_t *menu_hud_item(hud_t *hud, hud_kind_t kind, uint32_t color, const char *fmt, ...) {
     static hud_item_t dummy;
-    if (hud->count == HUD_ITEMS)
-        return &dummy;
-    hud_item_t *i = &hud->items[hud->count++];
+    hud_item_t *i = hud->count < HUD_ITEMS ? &hud->items[hud->count++] : &dummy;
     va_list args;
     va_start(args, fmt);
     vsnprintf(i->text, sizeof(i->text), fmt, args);
     va_end(args);
+    i->kind = kind;
     i->color = color;
     return i;
 }
 
-void menu_hud_warning(hud_t *hud, const char *fmt, ...) {
-    if (hud->warning_count == 3)
-        return;
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(hud->warnings[hud->warning_count++], sizeof(hud->warnings[0]), fmt, args);
-    va_end(args);
+static float item_width(const hud_item_t *item) {
+    if (item->kind == HUD_SIGNAL)
+        return SIGNAL * BAR_STEP;
+    if (item->kind == HUD_ANTENNAS)
+        return item->bars * BAR_STEP;
+
+    char t[sizeof(item->text)];
+    int i = 0;
+    for (; item->text[i]; i++)
+        t[i] = item->changing && item->text[i] >= '0' && item->text[i] <= '9' ? '0' : item->text[i];
+    t[i] = 0;
+    return draw_text_width(t, TEXT_SIZE) + (item->kind == HUD_RECORDING ? DOT + 8 : 0);
 }
 
-static float room(const char *text, float size, bool changing) {
-    char t[32];
-    int i = 0;
-    for (; text[i] && i < 31; i++)
-        t[i] = changing && text[i] >= '0' && text[i] <= '9' ? '0' : text[i];
-    t[i] = 0;
-    return draw_text_width(t, 40) * size / 40;
+static void draw_hud_item(const hud_item_t *item, float x, float base, float s) {
+    const float high = CAPITAL * s;
+    if (item->kind == HUD_SIGNAL || item->kind == HUD_ANTENNAS) {
+        const bool rising = item->kind == HUD_SIGNAL;
+        for (int i = 0; i < (rising ? SIGNAL : item->bars); i++) {
+            const float mid = x + (i * BAR_STEP + BAR_W / 2.f) * s;
+            const float full = rising ? high * (i + 1) / SIGNAL : high;
+            const float filled = rising ? (item->level[0] > i ? full : 0) : high * LV_CLAMP(0, item->level[i], 5) / 5;
+            draw_bar(mid, base - full, base, BAR_W * s, DRAW_GRAY);
+            draw_bar(mid, base - filled, base, BAR_W * s, item->color);
+        }
+        return;
+    }
+    if (item->kind == HUD_RECORDING) {
+        const float mid = base - high / 2;
+        draw_bar(x + DOT / 2.f * s, mid - DOT / 2.f * s, mid + DOT / 2.f * s, DOT * s, 0xFF2828);
+        x += (DOT + 8) * s;
+    }
+    draw_text(x, base, TEXT_SIZE * s, item->color, false, 1, "%s", item->text);
+}
+
+static bool is_ink(uint32_t pixel) {
+    return (pixel & 0xFF) > 64 || (pixel >> 8 & 0xFF) > 64 || (pixel >> 16 & 0xFF) > 64;
+}
+
+// The screen can only show or hide a pixel, so soft edges need a dark outline.
+static void add_outline(uint32_t *pixels, int w, int h) {
+    static uint8_t dark[MENU_HUD_W * MENU_HUD_H];
+    memset(dark, 0, w * h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            if (!is_ink(pixels[y * w + x]))
+                continue;
+            for (int j = LV_MAX(0, y - OUTLINE); j <= LV_MIN(h - 1, y + OUTLINE); j++) {
+                const int r = LV_ABS(j - y) == OUTLINE ? OUTLINE - 1 : OUTLINE;
+                const int from = LV_MAX(0, x - r), to = LV_MIN(w - 1, x + r);
+                memset(&dark[j * w + from], 1, to - from + 1);
+            }
+        }
+    for (int i = 0; i < w * h; i++) {
+        if (!dark[i])
+            pixels[i] = VIDEO;
+        else if (!(pixels[i] & 0xFFFFFF))
+            pixels[i] = BLACK;
+    }
 }
 
 hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud) {
-    float item_x[HUD_ITEMS], end = 0;
-    part_t front = {0}, warning[3];
-    bool any = false;
-
-    if (hud->front[0]) {
-        front.end = end = room(hud->front, FRONT_SIZE, false) + PAD;
-        any = true;
-    }
-    for (int i = 0; i < hud->count; i++) {
-        const hud_item_t *item = &hud->items[i];
-        end += i ? GAP : any ? CUT + PAD / 2
-                             : 0;
-        item_x[i] = end;
-        end += room(item->text, TEXT_SIZE, item->changing) + (item->bars ? 8 + item->bars * BAR_STEP : 0);
-    }
-    if (hud->count) {
-        end += PAD;
-        any = true;
-    }
-    for (int i = 0; i < hud->warning_count; i++) {
-        const bool after_red = any && (i || !hud->count);
-        warning[i].x = end + (after_red ? SLIVER : 0);
-        end = warning[i].x + (any ? CUT + PAD / 2 : 0) + room(hud->warnings[i], TEXT_SIZE, false) + PAD;
-        warning[i].end = end;
-        any = true;
-    }
-    if (!any)
+    float width = 0;
+    for (int i = 0; i < hud->count; i++)
+        width += (i ? GAP : 0) + item_width(&hud->items[i]);
+    if (!hud->count)
         return (hud_area_t){0};
 
     // no room on the right: move to the left, then get smaller
-    const float s = fminf(hud->scale, (MENU_HUD_W - 2 * MARGIN) / (end + CUT));
-    const int start = LV_CLAMP(MARGIN, hud->x, MENU_HUD_W - MARGIN - (int)ceilf((end + CUT) * s));
-    const bool at_edge = start < EDGE;
-    const int h = (int)lroundf(MENU_HUD_H * s), left = at_edge ? 0 : start - (int)((PAD + CUT) * s);
-    const float base = h * .5f + TEXT_SIZE * s * .35f;
-#define X(at) (start + (at) * s)
+    const float s = fminf(hud->scale, (MENU_HUD_W - 2 * MARGIN) / width);
+    const int start = LV_CLAMP(MARGIN, hud->x, MENU_HUD_W - MARGIN - (int)ceilf(width * s));
+    const int h = (int)lroundf(MENU_HUD_H * s);
+    const float base = roundf((h + CAPITAL * s) / 2);
 
     draw_slot(0);
-    if (hud->count || hud->warning_count)
-        draw_cut(left, X(end), 0, h, !at_edge, BLACK);
-    if (hud->front[0]) {
-        draw_cut(left, X(front.end), 0, h, !at_edge, DRAW_RED);
-        draw_text(X(0), h * .5f + FRONT_SIZE * s * .35f, FRONT_SIZE * s, DRAW_WHITE, false, 1, "%s", hud->front);
-    }
-    for (int i = 0; i < hud->warning_count; i++) {
-        const bool first = !i && !hud->front[0] && !hud->count;
-        draw_cut(first ? left : X(warning[i].x), X(warning[i].end), 0, h, !first || !at_edge, DRAW_RED);
-        draw_text(X(warning[i].x + (first ? 0 : CUT + PAD / 2)), base, TEXT_SIZE * s, DRAW_WHITE, false, 1, "%s", hud->warnings[i]);
-    }
+    float x = start;
     for (int i = 0; i < hud->count; i++) {
-        const hud_item_t *item = &hud->items[i];
-        draw_text(X(item_x[i]), base, TEXT_SIZE * s, item->color, false, 1, "%s", item->text);
-        const float bars = item_x[i] + room(item->text, TEXT_SIZE, item->changing) + 8;
-        for (int k = 0; k < item->bars; k++) {
-            const float mid = X(bars + (k + .5f) * BAR_STEP), full = TEXT_SIZE * .7f * s;
-            draw_bar(mid, base - full, base, 7 * s, DRAW_DARK);
-            if (item->level[k] > 0)
-                draw_bar(mid, base - full * fminf(item->level[k], 5) / 5, base, 7 * s, DRAW_WHITE);
-        }
+        draw_hud_item(&hud->items[i], x, base, s);
+        x += (item_width(&hud->items[i]) + GAP) * s;
     }
 
-    const int right = (int)ceilf(X(end) + CUT * s) + 1;
-    const hud_area_t area = {left, (right < MENU_HUD_W ? right : MENU_HUD_W) - left, h};
+    const hud_area_t area = {start - MARGIN, LV_MIN(MENU_HUD_W - start, (int)ceilf(width * s) + MARGIN) + MARGIN, h};
     draw_to(pixels, area.x, 0, area.w, h, 0);
-    for (int i = 0; i < area.w * h; i++)
-        if (!(pixels[i] & 0xFFFFFF))
-            pixels[i] = VIDEO;
+    add_outline(pixels, area.w, h);
     return area;
 }
