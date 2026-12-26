@@ -1,7 +1,5 @@
 #include "ui/menu_tuner.h"
 
-#ifdef HDZBOXPRO
-
 #include "ui/menu_draw.h"
 
 #define LEFT   (1280 - MENU_TUNER_W) // the slab always reaches the right edge
@@ -33,5 +31,3 @@ void menu_tuner_draw(uint32_t *pixels, int channel, int freq, bool band_step) {
     draw_row("12345678", number, !band_step, band_step ? 172 : slab_y + 78);
     draw_to(pixels, LEFT, 0, MENU_TUNER_W, MENU_TUNER_H, 0x010101);
 }
-
-#endif

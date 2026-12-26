@@ -11,9 +11,6 @@
 #include "driver/hardware.h"
 #include "driver/rtc6715.h"
 #include "log/log.h"
-#ifndef HDZBOXPRO
-#include "ui/ui_main_menu.h"
-#endif
 
 static app_state_t previousState;
 static int fans_auto_mode_save;
@@ -75,10 +72,6 @@ void wake_up() {
     fans_top_setspeed(fan_speed_save.top);
 
     app_state_push(previousState);
-#ifndef HDZBOXPRO
-    if (previousState == APP_STATE_SUBMENU)
-        submenu_exit();
-#endif
     if (previousState == APP_STATE_VIDEO) {
         app_switch_to_menu();          // Necessary to display the progress bar
         app_state_push(previousState); // Because app_switch_to_menu() pushes main menu state

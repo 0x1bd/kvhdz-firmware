@@ -18,35 +18,16 @@
 #include "driver/screen.h"
 #include "ui/menu_view.h"
 #include "ui/page_common.h"
-#ifndef HDZBOXPRO
-#include "ui/page_imagesettings.h"
-#include "ui/ui_image_setting.h"
-#include "ui/ui_main_menu.h"
-#endif
 #include "ui/ui_porting.h"
 #include "util/system.h"
 
 app_state_t g_app_state = APP_STATE_MAINMENU;
-
-#ifdef HDZBOXPRO
-#define ims_apply_source picture_apply
-#else
-extern int valid_channel_tb[10];
-extern int user_select_index;
-#endif
 
 void app_state_push(app_state_t state) {
     g_app_state = state;
 }
 
 void app_switch_to_menu() {
-#ifndef HDZBOXPRO
-    if (g_app_state == APP_STATE_IMS) {
-        ims_save();
-        set_slider_value();
-    }
-#endif
-
     app_state_push(APP_STATE_MAINMENU);
 
     // Stop recording if switching to menu mode from video mode regardless
@@ -60,14 +41,11 @@ void app_switch_to_menu() {
     dvr_update_vi_conf(VR_1080P30);
 #endif
 
+    ui_screen_clear();
     Display_UI();
     lvgl_switch_to_1080p();
     exit_tune_channel();
     osd_show(false);
-#ifndef HDZBOXPRO
-    g_bShowIMS = false;
-    main_menu_show(true);
-#endif
     HDZero_Close();
     g_sdcard_det_req = 1;
     if (g_source_info.source == SOURCE_HDMI_IN) // HDMI
@@ -79,9 +57,6 @@ void app_switch_to_menu() {
 
 void app_exit_menu() {
     if (SOURCE_HDZERO == g_source_info.source) {
-#ifndef HDZBOXPRO
-        progress_bar.start = 1;
-#endif
         app_switch_to_hdzero(true);
     } else if (SOURCE_HDMI_IN == g_source_info.source) {
         app_switch_to_hdmi_in();
@@ -92,6 +67,7 @@ void app_exit_menu() {
 
 void app_switch_to_analog(bool is_av_in) {
     menu_release();
+    ui_screen_clear();
     dvr_update_vi_conf(VR_720P50);
     osd_fhd(0);
     osd_show(true);
@@ -101,7 +77,7 @@ void app_switch_to_analog(bool is_av_in) {
     Display_Osd(g_setting.record.osd);
 
     Source_AV(is_av_in);
-    ims_apply_source(true);
+    picture_apply(true);
 
     if (is_av_in) {
         rtc6715.init(0, 0);
@@ -125,20 +101,23 @@ void app_switch_to_analog(bool is_av_in) {
 
 void app_switch_to_hdmi_in() {
     menu_release();
-    ims_apply_source(false);
+    picture_apply(false);
 
     rtc6715.init(0, 0);
 
+    ui_screen_clear();
     Source_HDMI_in();
     IT66121_close();
     sleep(2);
 
-    if (g_hw_stat.hdmiin_vtmg == HDMIIN_VTMG_1080P60 ||
-        g_hw_stat.hdmiin_vtmg == HDMIIN_VTMG_1080P50 ||
-        g_hw_stat.hdmiin_vtmg == HDMIIN_VTMG_1080Pother)
+    const bool full_hd = g_hw_stat.hdmiin_vtmg == HDMIIN_VTMG_1080P60 ||
+                         g_hw_stat.hdmiin_vtmg == HDMIIN_VTMG_1080P50 ||
+                         g_hw_stat.hdmiin_vtmg == HDMIIN_VTMG_1080Pother;
+    if (full_hd)
         lvgl_switch_to_1080p();
     else
         lvgl_switch_to_720p();
+    osd_fhd(full_hd && ui_is_scaled());
 
     osd_show(true);
     osd_clear();
@@ -164,21 +143,11 @@ void app_switch_to_hdzero(bool is_default) {
     int ch;
 
     menu_release();
-    ims_apply_source(false);
+    picture_apply(false);
 
     rtc6715.init(0, 0);
 
-#ifdef HDZBOXPRO
     ch = g_setting.scan.channel - 1;
-#else
-    if (is_default) {
-        ch = g_setting.scan.channel - 1;
-    } else {
-        ch = valid_channel_tb[user_select_index];
-        g_setting.scan.channel = ch + 1;
-        ini_putl("scan", "channel", g_setting.scan.channel, SETTING_INI);
-    }
-#endif
 
     HDZero_open(g_setting.source.hdzero_bw);
     ch &= 0x7f;
@@ -187,11 +156,9 @@ void app_switch_to_hdzero(bool is_default) {
     DM6302_SetChannel(g_setting.source.hdzero_band, ch);
     DM5680_clear_vldflg();
     DM5680_req_vldflg();
-#ifndef HDZBOXPRO
-    progress_bar.start = 0;
-#endif
 
 #if defined(HDZGOGGLE) || defined(HDZGOGGLE2)
+    ui_screen_clear();
     switch (CAM_MODE) {
     case VR_720P50:
     case VR_720P60:

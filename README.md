@@ -6,7 +6,7 @@ Custom firmware for the HDZero BoxPro. Based on the official
 https://github.com/user-attachments/assets/2fcc1c2e-ac1f-4b81-8dd3-6e4c7f466465
 
 Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi and ELRS binding.
-Goggle 1 and 2 still build with the old menu, but that's untested too.
+Goggle 1 and 2 build with the new menu too, but nobody has tested that on real goggles yet.
 
 **[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)** and see [how to install it](#install).
 

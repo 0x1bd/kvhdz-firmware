@@ -1,7 +1,5 @@
 #include "ui/menu_items.h"
 
-#ifdef HDZBOXPRO
-
 #include <stdio.h>
 
 #include <minIni.h>
@@ -17,6 +15,7 @@
 #include "core/scan.h"
 #include "core/settings.h"
 #include "core/sleep_mode.h"
+#include "core/source.h"
 #include "core/video_files.h"
 #include "driver/esp32.h"
 #include "driver/fans.h"
@@ -60,6 +59,20 @@ static bool has_sound(void) { return g_setting.record.audio; }
 static bool has_clock_battery(void) { return rtc_has_battery() == 0; }
 static bool fan_is_manual(void) { return !g_setting.fans.auto_mode; }
 static bool cells_are_manual(void) { return g_setting.power.cell_count_mode == SETTING_POWER_CELL_COUNT_MODE_MANUAL; }
+#ifdef HDZBOXPRO
+static bool has_filters(void) { return is_analog(); }
+static bool has_side_fans(void) { return false; }
+static bool has_module_power(void) { return false; }
+#else
+static bool has_filters(void) { return false; }
+static bool has_side_fans(void) { return fan_is_manual(); }
+static bool has_module_power(void) { return getHwRevision() >= HW_REV_2; }
+#endif
+#ifdef HDZGOGGLE2
+static bool has_two_receivers(void) { return true; }
+#else
+static bool has_two_receivers(void) { return false; }
+#endif
 static bool has_esp32(void) { return g_setting.has_all_features; }
 static bool has_live_video(void) { return !menu_is_live() && g_source_info.source != SOURCE_HDMI_IN; }
 static bool analog_menu(void) { return is_analog() && !menu_is_live(); }
@@ -67,6 +80,9 @@ static bool digital_menu(void) { return is_digital() && !menu_is_live(); }
 
 static void apply_screen(void) { screen.brightness(g_setting.image.oled); }
 static void apply_fan(void) { fans_top_setspeed(g_setting.fans.top_speed); }
+static void apply_side_fans(void) { g_setting.fans.right_speed = g_setting.fans.left_speed; }
+static void save_side_fans(void) { ini_putl("fans", "right_speed", g_setting.fans.right_speed, SETTING_INI); }
+static void save_module_power(void) { ini_putl("power", "external_analog_power_auto", g_setting.power.external_analog_power_auto, SETTING_INI); }
 static void apply_orbit(void) { lvgl_screen_orbit(g_setting.osd.orbit > 0); }
 static void apply_max_angle(void) { ht_set_maxangle(g_setting.ht.max_angle); }
 static void apply_filter(void) {
@@ -116,7 +132,7 @@ static void text_in_use(char *buf, int len, source_t source, const char *text) {
     snprintf(buf, len, "%s", g_source_info.source == source ? "In use" : text);
 }
 static void text_analog(char *buf, int len, int value) {
-    text_in_use(buf, len, SOURCE_AV_MODULE, channel2str(0, 0, g_setting.source.analog_channel));
+    text_in_use(buf, len, SOURCE_AV_MODULE, source_has_tuner() ? channel2str(0, 0, g_setting.source.analog_channel) : g_source_info.av_bay_status ? "Signal" : "No signal");
 }
 static void text_hdzero(char *buf, int len, int value) {
     text_in_use(buf, len, SOURCE_HDZERO, channel2str(1, g_setting.source.hdzero_band, g_setting.scan.channel & 0x7F));
@@ -131,6 +147,8 @@ static void text_hdmi(char *buf, int len, int value) {
 static void use_analog(void) {
     g_source_info.source = SOURCE_AV_MODULE;
     menu_show_channels();
+    if (!source_has_tuner())
+        menu_fly();
 }
 static void use_hdzero(void) {
     g_source_info.source = SOURCE_HDZERO;
@@ -161,12 +179,14 @@ static const menu_item_t source[] = {
     {ACTION("HDZero", use_hdzero), .text = text_hdzero},
     {ACTION("HDMI in", use_hdmi), .text = text_hdmi},
     {ACTION("AV in", use_av_in), .text = text_av_in},
+    {CHOICE("Analog from", source.analog_module, "source", "analog_module", "Built-in", "Module"), .shown = has_two_receivers},
+    {CHOICE("Module power", power.external_analog_power_auto, "power", "external_analog_power_auto", "Always", "When used"), .shown = has_module_power, .saved = save_module_power},
 };
 
 static const menu_item_t picture[] = {
     {LIVE("Adjust live", APP_STATE_IMS), .shown = has_live_video},
     {NUMBER("Screen", image.oled, "image", "oled", MIN_SCREEN_BRIGHTNESS, MAX_SCREEN_BRIGHTNESS, 1), .shown = menu_is_live, .changed = apply_screen},
-    {CHOICE("Filter", image_analog.filter, "image_analog", "filter", "Normal", "Soft", "Sharp", "Range", "Stock"), .shown = is_analog, .changed = apply_filter},
+    {CHOICE("Filter", image_analog.filter, "image_analog", "filter", "Normal", "Soft", "Sharp", "Range", "Stock"), .shown = has_filters, .changed = apply_filter},
     {NUMBER("Brightness", image_analog.brightness, "image_analog", "brightness", 0, 78, 1), .shown = is_analog, .changed = apply_brightness},
     {NUMBER("Contrast", image_analog.contrast, "image_analog", "contrast", 0, 47, 1), .shown = is_analog, .changed = apply_contrast},
     {NUMBER("Saturation", image_analog.saturation, "image_analog", "saturation", 0, 47, 1), .shown = is_analog, .changed = apply_color},
@@ -226,6 +246,7 @@ static const menu_item_t goggles[] = {
     {CHOICE("Screen off", image.auto_off, "image", "auto_off", "1 min", "3 min", "5 min", "7 min", "Never")},
     {SWITCH("Automatic fan", fans.auto_mode, "fans", "auto")},
     {NUMBER("Fan", fans.top_speed, "fans", "top_speed", MIN_FAN_TOP, MAX_FAN_TOP, 1), .shown = fan_is_manual, .changed = apply_fan},
+    {NUMBER("Side fans", fans.left_speed, "fans", "left_speed", MIN_FAN_SIDE, MAX_FAN_SIDE, 1), .shown = has_side_fans, .changed = apply_side_fans, .saved = save_side_fans},
     {LIST("Buttons", buttons)},
     {LIST("Head tracker", head_tracker), .text = text_head_tracker},
     {ACTION("Focus", menu_open_focus)},
@@ -294,7 +315,7 @@ static const menu_item_t system_items[] = {
     {SWITCH("Remember place", menu.remember_place, "menu", "remember_place")},
     {LIST("Clock", clock_items), .text = text_clock},
     {SWITCH("ELRS", elrs.enable, "elrs", "enable"), .shown = has_esp32, .saved = save_elrs},
-    {LIST("Signal meter", signal_meter)},
+    {LIST("Signal meter", signal_meter), .shown = source_has_tuner},
     {LIST("Firmware", firmware)},
     {ACTION("Sleep", go_sleep)},
 };
@@ -416,5 +437,3 @@ void menu_item_text(const menu_item_t *item, int value, char *buf, int len) {
     else
         snprintf(buf, len, "%d", value);
 }
-
-#endif

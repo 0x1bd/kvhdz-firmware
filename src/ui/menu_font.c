@@ -1,8 +1,6 @@
 // Barlow Condensed, SIL Open Font License 1.1
 #include "ui/menu_font.h"
 
-#ifdef HDZBOXPRO
-
 const uint8_t menu_font_data[] = {
 0,13,255,249,0,0,0,14,255,250,0,0,0,14,255,250,0,0,0,13,255,249,0,0,0,13,255,249,0,0,0,12,255,248,0,0,0,12,255,248,
 0,0,0,12,255,248,0,0,0,11,255,247,0,0,0,11,255,247,0,0,0,10,255,247,0,0,0,10,255,246,0,0,0,10,255,246,0,0,0,9,
@@ -38598,5 +38596,3 @@ const menu_font_t menu_font_sizes[] = {
 {210,1294,14},
 };
 const int menu_font_size_num = 24;
-
-#endif

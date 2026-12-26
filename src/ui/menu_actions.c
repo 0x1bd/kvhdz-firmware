@@ -1,7 +1,5 @@
 #include "ui/menu_actions.h"
 
-#ifdef HDZBOXPRO
-
 #include <dirent.h>
 #include <math.h>
 #include <stdio.h>
@@ -327,15 +325,24 @@ void text_signal(char *buf, int len, int value) {
     snprintf(buf, len, "%.2f V", g_setting.analog_rssi.calib_max / 1000.0);
 }
 
+#if defined(HDZGOGGLE)
+#define FIRMWARE_PREFIX "HDZERO_GOGGLE"
+#define UPDATE_SCRIPT   "/mnt/app/script/update_goggle.sh"
+#elif defined(HDZGOGGLE2)
+#define FIRMWARE_PREFIX "HDZERO_GOGGLE2"
+#define UPDATE_SCRIPT   "/mnt/app/script/update_goggle2.sh"
+#else
 #define FIRMWARE_PREFIX "HDZERO_BOXPRO"
-#define MAX_FIRMWARE    20
+#define UPDATE_SCRIPT   "/mnt/app/script/update_boxpro.sh"
+#endif
+#define MAX_FIRMWARE 20
 
 static char firmware[MAX_FIRMWARE][128];
 static int firmware_count = 0, firmware_wanted = 0;
 
 static bool is_firmware(const char *name) {
     const char *dot = strrchr(name, '.');
-    return !strncmp(name, FIRMWARE_PREFIX, strlen(FIRMWARE_PREFIX)) && dot && !strcmp(dot, ".bin") && strlen(name) < sizeof(firmware[0]);
+    return !strncmp(name, FIRMWARE_PREFIX, strlen(FIRMWARE_PREFIX)) && name[strlen(FIRMWARE_PREFIX)] == '-' && dot && !strcmp(dot, ".bin") && strlen(name) < sizeof(firmware[0]);
 }
 
 // HDZERO_BOXPRO-kvxd-1.0.0.bin -> kvxd-1.0.0, HDZERO_BOXPRO-77-211-9.6.0.bin -> 9.6.0
@@ -419,7 +426,7 @@ static int update_progress(void) {
 
 static menu_result_t do_update(void) {
     const char *file = firmware[firmware_wanted - 1];
-    const int result = flash_hdzero("/tmp/GOGGLE", file, REC_diskPATH, file, "/mnt/app/script/update_boxpro.sh", false);
+    const int result = flash_hdzero("/tmp/GOGGLE", file, REC_diskPATH, file, UPDATE_SCRIPT, false);
     firmware_wanted = 0;
 
     switch (result) {
@@ -468,5 +475,3 @@ static menu_result_t do_reset(void) {
 void reset_settings(void) {
     menu_work(&(menu_work_t){"Resetting", "Leave the power on", do_reset});
 }
-
-#endif

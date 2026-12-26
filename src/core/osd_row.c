@@ -1,7 +1,5 @@
 #include "core/osd_row.h"
 
-#ifdef HDZBOXPRO
-
 #include <stdio.h>
 #include <string.h>
 
@@ -12,6 +10,7 @@
 #include "core/msp_displayport.h"
 #include "core/osd.h"
 #include "core/settings.h"
+#include "core/source.h"
 #include "driver/dm5680.h"
 #include "driver/fans.h"
 #include "driver/hardware.h"
@@ -22,6 +21,7 @@
 #include "ui/menu_hud.h"
 #include "ui/menu_view.h"
 #include "ui/page_common.h"
+#include "ui/ui_porting.h"
 
 #define ALERT        0xFF4646 // DRAW_RED is too dark for text
 #define UPDATE_MS    500
@@ -29,11 +29,14 @@
 
 static uint32_t pixels[MENU_HUD_W * MENU_HUD_H];
 static lv_img_dsc_t picture = {.header.cf = LV_IMG_CF_TRUE_COLOR, .data = (const uint8_t *)pixels};
-static lv_obj_t *image;
+static lv_obj_t *image[2];
+#ifndef HDZBOXPRO
+static uint32_t large_pixels[MENU_HUD_W * 3 / 2 * (MENU_HUD_H * 3 / 2)];
+#endif
 
-void osd_row_create(lv_obj_t *parent) {
-    image = lv_img_create(parent);
-    lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
+void osd_row_create(lv_obj_t *parent, bool fhd) {
+    image[fhd] = lv_img_create(parent);
+    lv_obj_add_flag(image[fhd], LV_OBJ_FLAG_HIDDEN);
 }
 
 static const setting_osd_goggle_element_position_t *place(void) {
@@ -133,7 +136,7 @@ static void add_clock(hud_t *hud) {
 
 static void collect(hud_t *hud) {
     const bool preview = g_app_state == APP_STATE_OSD_ELEMENT_PREV;
-    const bool hdzero = g_source_info.source == SOURCE_HDZERO, analog = g_source_info.source == SOURCE_AV_MODULE;
+    const bool hdzero = g_source_info.source == SOURCE_HDZERO, analog = g_source_info.source == SOURCE_AV_MODULE && source_has_tuner();
     const bool visible = preview || g_setting.osd.is_visible;
 
     memset(hud, 0, sizeof(*hud));
@@ -163,31 +166,45 @@ static void collect(hud_t *hud) {
         menu_hud_warning(hud, "Goggles too hot");
 }
 
-void osd_row_update(void) {
+static void show(bool fhd, hud_area_t area) {
+    lv_obj_t *obj = image[fhd];
+    if (!area.w) {
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+#ifndef HDZBOXPRO
+    if (fhd) {
+        const int w = area.w + area.w / 2;
+        ui_scale(large_pixels, w, pixels, area.w, area.w, area.h);
+        area.w = w, area.h += area.h / 2;
+    }
+    picture.data = (const uint8_t *)(fhd ? large_pixels : pixels);
+#endif
+    picture.header.w = area.w, picture.header.h = area.h;
+    picture.data_size = area.w * area.h * 4;
+    lv_img_set_src(obj, &picture);
+    lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_invalidate(obj);
+}
+
+void osd_row_update(bool fhd) {
     static hud_t shown;
     static uint32_t drawn_at;
     static int left;
+    static bool was_fhd;
     hud_t hud;
 
     collect(&hud);
-    const bool urgent = hud.count != shown.count || hud.warning_count != shown.warning_count || hud.x != shown.x ||
+    const bool urgent = fhd != was_fhd || hud.count != shown.count || hud.warning_count != shown.warning_count || hud.x != shown.x ||
                         hud.scale != shown.scale || strcmp(hud.front, shown.front);
     if (urgent || (memcmp(&hud, &shown, sizeof(hud)) && lv_tick_elaps(drawn_at) >= UPDATE_MS)) {
         const hud_area_t area = menu_hud_draw(pixels, &hud);
         shown = hud;
+        was_fhd = fhd;
         drawn_at = lv_tick_get();
         left = area.x;
-        if (area.w) {
-            picture.header.w = area.w, picture.header.h = area.h;
-            picture.data_size = area.w * area.h * 4;
-            lv_img_set_src(image, &picture);
-            lv_obj_clear_flag(image, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
-        }
-        lv_obj_invalidate(image);
+        show(fhd, area);
     }
-    lv_obj_set_pos(image, left, place()->y);
+    const int y = place()->y;
+    lv_obj_set_pos(image[fhd], fhd ? left * 3 / 2 : left, fhd ? y * 3 / 2 : y);
 }
-
-#endif

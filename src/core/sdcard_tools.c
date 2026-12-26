@@ -168,7 +168,6 @@ repair_codes_t sdcard_repair() {
     return status;
 }
 
-#ifdef HDZBOXPRO
 static volatile bool checked = false;
 
 bool sdcard_was_checked() {
@@ -191,4 +190,3 @@ void sdcard_auto_repair() {
     else
         pthread_detach(thread);
 }
-#endif

@@ -1,7 +1,5 @@
 #include "ui/menu_screen.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -80,5 +78,3 @@ void menu_work(const menu_work_t *w) {
 bool menu_is_working(void) {
     return working;
 }
-
-#endif

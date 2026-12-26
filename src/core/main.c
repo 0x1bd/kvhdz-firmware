@@ -50,20 +50,11 @@ SDL_mutex *global_sdl_mutex;
 #include "ui/page_common.h"
 #include "ui/ui_porting.h"
 #include "ui/ui_style.h"
-#ifdef HDZBOXPRO
 #include "ui/menu_screen.h"
-#else
-#include "ui/page_source.h"
-#include "ui/ui_image_setting.h"
-#include "ui/ui_main_menu.h"
-#include "ui/ui_osd_element_pos.h"
-#include "ui/ui_statusbar.h"
-#endif
 #include "util/sdcard.h"
 
 int gif_cnt = 0;
 
-#ifdef HDZBOXPRO
 static source_t start_source(void) {
     const int source = g_setting.autoscan.source == SETTING_AUTOSCAN_SOURCE_LAST ? g_setting.autoscan.last_source : g_setting.autoscan.source;
     switch (source) {
@@ -95,76 +86,6 @@ void start_running(void) {
     if (g_setting.elrs.enable)
         enable_esp32();
 }
-#else
-static void *thread_autoscan(void *ptr) {
-    for (;;) {
-        pthread_mutex_lock(&lvgl_mutex);
-        main_menu_show(true);
-        app_state_push(APP_STATE_SUBMENU);
-        submenu_enter();
-        pthread_mutex_unlock(&lvgl_mutex);
-
-        if (g_autoscan_exit)
-            goto a_exit;
-
-        sleep(5);
-
-        if (g_autoscan_exit)
-            goto a_exit;
-    }
-
-a_exit:
-    pthread_exit(NULL);
-    return NULL;
-}
-
-void start_running(void) {
-    int source;
-    if (g_setting.autoscan.source == SETTING_AUTOSCAN_SOURCE_LAST)
-        source = g_setting.autoscan.last_source;
-    else
-        source = g_setting.autoscan.source;
-
-    if (source == SETTING_AUTOSCAN_SOURCE_HDZERO) { // HDZero
-        g_source_info.source = SOURCE_HDZERO;
-        // go autoscan only if no dial up/down during initialization
-        if ((g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_ON) && (g_init_done == 0)) {
-            pthread_t pid;
-            g_autoscan_exit = false;
-            pthread_create(&pid, NULL, thread_autoscan, NULL);
-        } else if (g_setting.autoscan.status == SETTING_AUTOSCAN_STATUS_LAST) {
-            app_state_push(APP_STATE_VIDEO);
-            app_switch_to_hdzero(true);
-        } else { // auto scan disabled, go to go directly to last saved channel
-            app_state_push(APP_STATE_MAINMENU);
-        }
-    } else {
-        app_state_push(APP_STATE_VIDEO);
-        if (source == SETTING_AUTOSCAN_SOURCE_AV_MODULE) { // AV Module
-            g_hw_stat.av_pal[1] = g_setting.source.analog_format;
-            app_switch_to_analog(0);
-            g_source_info.source = SOURCE_AV_MODULE;
-        } else if (source == SETTING_AUTOSCAN_SOURCE_AV_IN) { // AV in
-            g_hw_stat.av_pal[0] = g_setting.source.analog_format;
-            app_switch_to_analog(1);
-            g_source_info.source = SOURCE_AV_IN;
-        } else { // HDMI in
-            sleep(2);
-            // g_source_info.hdmi_in_status = IT66021_Sig_det();
-            // if (g_source_info.hdmi_in_status) {
-            app_switch_to_hdmi_in();
-            g_source_info.source = SOURCE_HDMI_IN;
-            //} else {
-            //    g_source_info.source = SOURCE_HDZERO;
-            //    app_state_push(APP_STATE_MAINMENU);
-            //}
-        }
-    }
-
-    if (g_setting.elrs.enable)
-        enable_esp32();
-}
-#endif
 
 static void device_init(void) {
     self_test();
@@ -228,32 +149,22 @@ int main(int argc, char *argv[]) {
 
     // 4. Initilize UI
     lvgl_init();
-#ifdef HDZBOXPRO
     g_source_info.source = start_source();
     menu_init();
+#ifdef HDZBOXPRO
     splash_stop();
+#endif
     if (starts_with_video())
         ui_fill(0xFF000000, 0, DISP_VER_RES_HD);
     else
         menu_frame();
-#else
-    main_menu_init();
-    statusbar_init();
-    lv_timer_handler();
-#endif
 
     // 5. Prepare Display
     screen.start_up();
     Display_UI_init();
     screen.pattern(0, 0, 0);
     osd_init();
-#ifdef HDZBOXPRO
     ui_flip_start();
-#endif
-#ifndef HDZBOXPRO
-    ims_init();
-    ui_osd_element_pos_init();
-#endif
 
     // 6. Enable functionality
     if (g_setting.ht.enable) {
@@ -266,9 +177,7 @@ int main(int argc, char *argv[]) {
     g_bootup_sdcard_state = sdcard_mounted() ? 1 : 0;
     start_running();
     create_threads();
-#ifdef HDZBOXPRO
     sdcard_auto_repair();
-#endif
 
     // 8. Synthetic counter for gif refresh
     gif_cnt = 0;
@@ -276,7 +185,6 @@ int main(int argc, char *argv[]) {
     // Head alarm
     head_alarm_init();
 
-#ifdef HDZBOXPRO
     // rc.sh collects the output in memory until here, for the start screen
     if (getenv("START_LOG")) {
         const int fd = open("/dev/null", O_WRONLY);
@@ -286,13 +194,11 @@ int main(int argc, char *argv[]) {
             close(fd);
         }
     }
-#endif
 
     // 10. Execute main loop
     g_init_done = 1;
     for (;;) {
         pthread_mutex_lock(&lvgl_mutex);
-#ifdef HDZBOXPRO
         // a firmware update must not be disturbed
         if (!menu_is_working()) {
             sleep_reminder();
@@ -309,23 +215,8 @@ int main(int argc, char *argv[]) {
             lv_timer_handler();
         }
         const int wait = menu_owns_screen() ? menu_frame_wait_us() : 5000;
-#else
-        main_menu_update();
-        sleep_reminder();
-        statubar_update();
-        battery_beep();
-        osd_hdzero_update();
-        ims_update();
-        ui_osd_element_pos_update();
-        ht_detect_motion();
-        lv_timer_handler();
-        source_status_timer();
-        const int wait = 5000;
-#endif
         pthread_mutex_unlock(&lvgl_mutex);
-#ifdef HDZBOXPRO
         if (!ui_flip_pace())
-#endif
             usleep(wait);
         gif_cnt++;
     }

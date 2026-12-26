@@ -11,9 +11,6 @@
 #include "core/settings.h"
 #include "core/sleep_mode.h"
 #include "core/source.h"
-#ifndef HDZBOXPRO
-#include "ui/ui_image_setting.h"
-#endif
 
 static void nop() {}
 static void rollerNop(uint8_t key) { (void)key; }

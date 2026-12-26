@@ -28,9 +28,6 @@
 #include "driver/rtc6715.h"
 #include "driver/screen.h"
 #include "ui/page_common.h"
-#ifndef HDZBOXPRO
-#include "ui/page_version.h"
-#endif
 #include "ui/ui_porting.h"
 #include "util/sdcard.h"
 #include "util/system.h"
@@ -264,9 +261,6 @@ static void threads_instance(threads_obj_t *obj) {
     obj->instance[count++] = thread_osd;
     obj->instance[count++] = thread_rtc6715_rssi;
     obj->instance[count++] = thread_external_analog_module_power;
-#ifndef HDZBOXPRO
-    obj->instance[count++] = thread_version;
-#endif
     obj->count = count;
 }
 

@@ -113,6 +113,9 @@ static void rtc6715_init(bool power_on, bool audio_on) {
 }
 static void rtc6715_set_ch(int ch) {
 }
+int rtc6715_get_rssi() {
+    return 0;
+}
 #endif
 
 void *thread_rtc6715_rssi(void *ptr) {

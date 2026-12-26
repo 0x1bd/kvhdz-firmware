@@ -1,7 +1,5 @@
 #include "ui/menu_screen.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -188,5 +186,3 @@ void menu_play(const char *file) {
     control(PLAYER_START, 0);
     menu_open_screen(&screen);
 }
-
-#endif

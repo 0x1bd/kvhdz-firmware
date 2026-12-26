@@ -1,7 +1,5 @@
 #include "ui/menu_view.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +27,7 @@
 #include "ui/ui_porting.h"
 #include "util/sdcard.h"
 
-#define FPS          90
+#define FPS          ((int)(1000 / UI_REFRESH_MS))
 #define BASE_Y       412
 #define FLOOR_Y      (BASE_Y - 78)
 #define STRIP_H      168 // height of the menu over live video
@@ -90,7 +88,7 @@ static double now_ms(void) {
 }
 
 static bool has_channels(void) {
-    return g_source_info.source == SOURCE_HDZERO || g_source_info.source == SOURCE_AV_MODULE;
+    return g_source_info.source == SOURCE_HDZERO || (g_source_info.source == SOURCE_AV_MODULE && source_has_tuner());
 }
 
 static int tuned_number(void) {
@@ -117,12 +115,12 @@ static int tuned_index(void) {
 }
 
 static void load_channels(void) {
-    static int last_source = -1, last_band = -1;
-    const int source = g_source_info.source, band = g_setting.source.hdzero_band;
+    static int last_source = -1, last_band = -1, last_tuner = -1;
+    const int source = g_source_info.source, band = g_setting.source.hdzero_band, tuner = has_channels();
 
-    if (source == last_source && band == last_band)
+    if (source == last_source && band == last_band && tuner == last_tuner)
         return;
-    last_source = source, last_band = band;
+    last_source = source, last_band = band, last_tuner = tuner;
 
     const bool hdzero = source == SOURCE_HDZERO;
     channel_count = !has_channels() ? 0 : hdzero ? HDZERO_CHANNEL_NUM
@@ -380,9 +378,10 @@ static void draw_scene(void) {
         draw_slot(SLOT_TOPICS + i);
         if (d <= -4 || d >= 4)
             continue;
-        const char *name = i ? menu_topics[i - 1].name : c                                    ? c->name
-                                                     : g_source_info.source == SOURCE_HDMI_IN ? "HDMI"
-                                                                                              : "AV in";
+        const char *name = i ? menu_topics[i - 1].name : c                                      ? c->name
+                                                     : g_source_info.source == SOURCE_HDMI_IN   ? "HDMI"
+                                                     : g_source_info.source == SOURCE_AV_MODULE ? "Analog"
+                                                                                                : "AV in";
         if (opened && i == row)
             name = opened->name;
         const float size = 92 - away * 40 + (i ? 0 : big * 118);
@@ -532,6 +531,11 @@ static void stop_live(void) {
 }
 
 static void live_frame(float dt) {
+    static bool was_scaled = false;
+    if (ui_is_scaled() != was_scaled) { // the camera has changed its resolution
+        was_scaled = !was_scaled;
+        repaint = true;
+    }
     place_strip();
     const bool go = step(dt) || changed;
     changed = false;
@@ -818,5 +822,3 @@ void menu_key(menu_key_t key) {
         break;
     }
 }
-
-#endif

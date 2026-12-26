@@ -1,7 +1,5 @@
 #include "core/picture.h"
 
-#ifdef HDZBOXPRO
-
 #include <lvgl/lvgl.h>
 #include <minIni.h>
 
@@ -31,5 +29,3 @@ void change_oled_brightness(uint8_t key) {
     screen.brightness(value);
     osd_message(false, "%s: %d", _lang("Panel Brightness"), value);
 }
-
-#endif

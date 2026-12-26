@@ -8,14 +8,18 @@
 #include "driver/beep.h"
 #include "lang/language.h"
 #include "ui/page_common.h"
-#ifndef HDZBOXPRO
-#include "ui/ui_main_menu.h"
+
+bool source_has_tuner(void) {
+#if defined(HDZGOGGLE)
+    return false;
+#elif defined(HDZGOGGLE2)
+    return g_setting.source.analog_module == SETTING_SOURCES_ANALOG_MODULE_INTERNAL;
+#else
+    return true;
 #endif
+}
 
 static void select_hdzero() {
-#ifndef HDZBOXPRO
-    progress_bar.start = 1;
-#endif
     app_switch_to_hdzero(true);
     app_state_push(APP_STATE_VIDEO);
     g_source_info.source = SOURCE_HDZERO;
@@ -67,11 +71,7 @@ static void source_message() {
         osd_message(false, "HDZero %s", channel2str(1, g_setting.source.hdzero_band, g_setting.scan.channel & 0x7F));
         break;
     case SOURCE_AV_MODULE:
-#if defined(HDZGOGGLE)
-        osd_message(false, "%s", _lang("Analog"));
-#else
-        osd_message(false, "%s %s", _lang("Analog"), channel2str(0, 0, g_setting.source.analog_channel));
-#endif
+        osd_message(false, "%s %s", _lang("Analog"), source_has_tuner() ? channel2str(0, 0, g_setting.source.analog_channel) : "");
         break;
     case SOURCE_AV_IN:
         osd_message(false, "AV %s", _lang("In"));

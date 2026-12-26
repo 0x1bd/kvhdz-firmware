@@ -1,7 +1,5 @@
 #include "ui/menu_screen.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <stdint.h>
 
@@ -44,5 +42,3 @@ void menu_open_focus(void) {
     static const menu_screen_t screen = {frame, key};
     menu_open_screen(&screen);
 }
-
-#endif

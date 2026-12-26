@@ -1,7 +1,5 @@
 #include "ui/menu_hud.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -128,5 +126,3 @@ hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud) {
             pixels[i] = VIDEO;
     return area;
 }
-
-#endif

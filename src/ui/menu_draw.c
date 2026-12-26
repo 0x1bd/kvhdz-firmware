@@ -1,7 +1,5 @@
 #include "ui/menu_draw.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -98,7 +96,6 @@ static const menu_glyph_t *glyph_of(const menu_font_t *f, uint8_t c) {
             return &g[i];
     return NULL;
 }
-
 
 static void unpack_row(uint8_t *line, const menu_glyph_t *g, int row) {
     const int stride = (g->w + 1) / 2;
@@ -504,5 +501,3 @@ void draw_split(float q) {
     }
     ui_flush_rows_end();
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "ui/menu_scan.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -139,5 +137,3 @@ float menu_scan_level(int channel) {
     const float range = abs(g_setting.analog_rssi.calib_max - g_setting.analog_rssi.calib_min);
     return (v - low) / fmaxf(high - low, fmaxf(range, 200));
 }
-
-#endif

@@ -1,7 +1,5 @@
 #include "ui/menu_screen.h"
 
-#ifdef HDZBOXPRO
-
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -314,5 +312,3 @@ void menu_open_videos(void) {
     turned_at -= SETTLE_MS;
     menu_open_screen(&videos_screen);
 }
-
-#endif
