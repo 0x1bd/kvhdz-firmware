@@ -1,78 +1,34 @@
 # kvhdz-firmware
 
-Custom firmware for the HDZero BoxPro. Based on the official
+Custom firmware for the HDZero BoxPro and Goggle 1 and 2. Based on the official
 [HDZero goggle firmware](https://github.com/hd-zero/hdzero-goggle) 9.6.0-rc1.
 
 https://github.com/user-attachments/assets/2fcc1c2e-ac1f-4b81-8dd3-6e4c7f466465
 
-Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi.
+**[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)**
 
-**Goggle 1 and 2 support is experimental.** The Goggle 1 files have never been tested on real goggles.
-Their files have `EXPERIMENTAL` in the name.
-
-**[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)** and see [how to install it](#install).
-
-**This is unofficial, flash it at your own risk.** Keep an official firmware file around so you can go back.
+This is unofficial, flash it at your own risk. I test it on a normal BoxPro. Goggle 1 and 2 support is experimental, and
+the Goggle 1 files have never been tested on real goggles. There is no menu for Wi-Fi.
 
 ## Features
 
-### Analog
-
-- Less rolling when the signal gets bad
-- Filters: `Normal`, `Soft`, `Sharp`, `Range` and `Stock` (not on Goggle 1)
-- Brightness, contrast and saturation are saved separately from HDZero
-- Better channel picker while flying: select the band, then the channel
+- Less rolling on analog when the signal gets bad
+- Analog filters: `Normal`, `Soft`, `Sharp`, `Range` and `Stock` (not on Goggle 1)
+- Separate brightness, contrast and saturation for analog and HDZero
+- Small, transparent OSD that you can move and change while you see the video
+- Channel picker while flying: select the band, then the channel
+- Video player with previews. You can mark and delete recordings
+- ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX (not on the normal BoxPro)
+- Faster start
+- Full batteries no longer get the wrong cell count
+- Updates are checked before and after flashing, and no longer show `FAILED` when they worked
+- Settings survive losing power while saving
 
 `Range` tries to hold on to a bad picture the longest. It doesn't give you more actual range.
 
+![Menu](docs/images/menu.png)
+
 ![Channel picker](docs/images/channel-picker.png)
-
-### Menu
-
-- Completely new menu
-- Shows which channels are in use
-- Video list with previews. You can play, mark and delete recordings
-- ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX (not on the normal BoxPro)
-- Short messages on screen, like `Recording started` or `SD card full`
-- Channel, voltage, recording time and signal at the top while flying, without a background
-- The battery warning gets stronger the emptier the battery is
-- Own start screen with a loading bar, and faster start times
-
-You can pick what the goggle OSD shows, move it and change its size in `OSD` > `Goggle OSD`. Press the dial while flying to hide it. Warnings still show.
-
-### Fixes
-
-- Full batteries no longer get the wrong cell count
-- Firmware files are checked before flashing, and the chips are checked afterwards
-- Updates that worked no longer show `FAILED`
-- Settings survive losing power while saving
-- The SD card is never repaired or formatted while something is still using it
-
-## Controls
-
-| Input | What it does |
-| --- | --- |
-| Turn the dial | Select |
-| Press the dial | Open / change |
-| Hold the dial | Back, or fly from the top of the menu |
-| Right button | The same as holding the dial |
-
-Don't want it to scan at every start? Set `System` > `At start` to `Menu` or `Live video`.
-
-Every list also ends with `Back`. If holding the dial should always start flying, set `Goggles` > `Buttons` > `Hold in menu` to `Fly`.
-
-Lists open where you left them. You can disable this under `System` > `Remember place`.
-
-### If the goggles don't start
-
-Turn the dial or press the button on the start screen to see the kernel logs. If it's still stuck after 30 seconds, the log gets saved to the SD card as `start-log.txt`.
-
-### Signal meter
-
-The signal meter can be adjusted to your analog setup in `System` > `Signal meter`. It tells you what to do before each step and measures on the analog channel you're on.
-
-1. Turn your drone off and select `Drone off`.
-2. Turn it on, keep it close and select `Drone on`.
 
 ## Install
 
@@ -85,43 +41,56 @@ The signal meter can be adjusted to your analog setup in `System` > `Signal mete
    | Goggle 1 | `HDZERO_GOGGLE-EXPERIMENTAL-kvxd-….bin` |
    | Goggle 2 | `HDZERO_GOGGLE2-EXPERIMENTAL-kvxd-….bin` |
 
-   Only copy the file for your goggles. The official Goggle 1 firmware also lists Goggle 2 files.
+   Only copy the file for your goggles.
 2. Use a **charged** battery. Don't lose power while it's flashing.
-3. Go to `System` > `Firmware` > `Update` and select the file. On the official firmware it's `Firmware` > `Update Goggle`.
+3. On the official firmware, go to `Firmware` > `Update Goggle` and select the file. If you already have this one, it's  `System` > `Firmware` > `Update`.
 4. Wait for "Update complete", then turn the goggles off and on again.
 
-> [!IMPORTANT]
-> Coming from Ripples 2.0.0 or newer? It only installs its own updates, so go back to Ripples 1.2.3 first.
-> This resets your settings.
->
-> On a normal BoxPro, use `Firmware` > `Browse Releases` > `Offline update request` with an SD card in, and select the
-> file it saves on the [Ripples releases page](https://lvty.ai/ripples/releases/) under 1.2.3. Copy the file you get
-> back to the SD card and install it with `Updates on SD card`.
->
-> With Wi-Fi you can pick 1.2.3 directly in `Browse Releases`, but leave the SD card in.
+The menu can be laggy for a second on the first start after an update.
 
-> [!NOTE]
-> The menu can be laggy for a second on the first start after an update. It should be smooth on the next start.
+To go back, install an official firmware the same way. One small file, `/etc/init.d/rc.log`, stays on the goggles. It shouldn't affect anything.
 
-To go back, install an official firmware for your goggles the same way.
+### Coming from Ripples 2.0.0 or newer
 
-> [!NOTE]
-> The start screen puts one small file into the goggles' file system, `/etc/init.d/rc.log`. This file stays behind if you switch to another firmware, but shouldn't affect anything.
+It only installs its own updates, so go back to Ripples 1.2.3 first. This resets your settings.
 
-### It says "Chip failed" or "Update failed"
+- **With Wi-Fi:** Leave the SD card in and pick 1.2.3 in `Firmware` > `Browse Releases`.
+- **Without Wi-Fi:** Use `Firmware` > `Browse Releases` > `Offline update request` with an SD card in. Select the file it saves on the [Ripples releases page](https://lvty.ai/ripples/releases/) under 1.2.3, copy the file you get back to the SD card and install it with `Updates on SD card`.
 
-Leave the goggles on and run the update again.
+## Usage
 
-### The screen stays black
+| Input          | What it does                               |
+| -------------- | ------------------------------------------ |
+| Turn the dial  | Select                                     |
+| Press the dial | Open or change. While flying: hide the OSD |
+| Hold the dial  | Back, or fly from the top of the menu      |
+| Right button   | The same as holding the dial               |
 
-This only works if the goggles still start up.
+You can change what the buttons do in `Goggles` > `Buttons`.
+
+- **OSD:** `OSD` > `Goggle OSD`. Warnings still show when it's hidden.
+- **Picture:** `Picture` > `Adjust live`
+- **No scan at every start:** Set `System` > `At start` to `Menu` or `Live video`.
+
+### Signal meter
+
+If the signal meter doesn't fit your analog setup, calibrate it in `System` > `Signal meter`. It measures on the analog channel you're on.
+
+1. Take the antennas off the goggles.
+2. Turn your drone off and select `Drone off`.
+3. Turn it on at 25 mW, put it 2 meters away and select `Drone on`.
+
+## Troubleshooting
+
+**It says "Chip failed" or "Update failed":** Leave the goggles on and run the update again.
+
+**The goggles don't start:** Turn the dial or press the button on the start screen to see the kernel logs. After 30 seconds, the log gets saved to the SD card as `start-log.txt`.
+
+**The screen stays black:** This only works if the goggles still start up.
 
 1. Unpack the `.bin` file, it's just a tar archive.
-2. Copy the two chip files to the root of the SD card. They have to be named `HDZBOXPRO_RX.bin` and
-   `HDZBOXPRO_VA.bin`, or `HDZGOGGLE_RX.bin` and `HDZGOGGLE_VA.bin` on Goggle 1 and 2.
-3. Turn the goggles on with the card inserted and wait a few minutes.
-
-The files are deleted from the card when it's done.
+2. Copy the two chip files to the root of the SD card. They have to be named `HDZBOXPRO_RX.bin` and `HDZBOXPRO_VA.bin`, or `HDZGOGGLE_RX.bin` and `HDZGOGGLE_VA.bin` on Goggle 1 and 2.
+3. Turn the goggles on with the card inserted and wait a few minutes. The files are deleted from the card when it's done.
 
 ## Build
 
@@ -148,11 +117,7 @@ make -C build_emu -j$(nproc)
 cd build_emu && ./HDZGOGGLE
 ```
 
-| Key | Goggles |
-| --- | --- |
-| `w` / `s` | Turn the dial |
-| `d` | Press the dial |
-| `a` | Right button |
+`w` and `s` turn the dial, `d` presses it and `a` is the right button.
 
 ### Try a build without flashing
 
@@ -176,10 +141,8 @@ Delete `develop.sh` to go back to the installed version.
 - [Ripples](https://github.com/LVTY-AI/hdzero-goggle) for inspiration
 - [Barlow](https://github.com/jpt/barlow) is the font in the menu ([license](LICENSE-Barlow.txt))
 
+A lot of the code was written with the help of AI. I test it on my own goggles.
+
 ## License
 
 [MIT](LICENSE)
-
----
-
-A lot of the code was written with the help of AI. I test it on my own goggles.
