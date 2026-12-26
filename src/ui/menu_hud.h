@@ -42,6 +42,10 @@ typedef struct {
 // pixels has room for MENU_HUD_W * MENU_HUD_H, the rows are area.w wide
 hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud);
 
+// Shows the video instead of black. It can't be mixed with other colors, so soft edges get a dark outline.
+// Up to MENU_HUD_W * MENU_HUD_H pixels.
+void menu_hud_outline(uint32_t *pixels, int w, int h);
+
 #ifdef __cplusplus
 }
 #endif

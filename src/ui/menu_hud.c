@@ -72,8 +72,7 @@ static bool is_ink(uint32_t pixel) {
     return (pixel & 0xFF) > 64 || (pixel >> 8 & 0xFF) > 64 || (pixel >> 16 & 0xFF) > 64;
 }
 
-// The screen can only show or hide a pixel, so soft edges need a dark outline.
-static void add_outline(uint32_t *pixels, int w, int h) {
+void menu_hud_outline(uint32_t *pixels, int w, int h) {
     static uint8_t dark[MENU_HUD_W * MENU_HUD_H];
     memset(dark, 0, w * h);
     for (int y = 0; y < h; y++)
@@ -116,6 +115,6 @@ hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud) {
 
     const hud_area_t area = {start - MARGIN, LV_MIN(MENU_HUD_W - start, (int)ceilf(width * s) + MARGIN) + MARGIN, h};
     draw_to(pixels, area.x, 0, area.w, h, 0);
-    add_outline(pixels, area.w, h);
+    menu_hud_outline(pixels, area.w, h);
     return area;
 }
