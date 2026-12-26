@@ -91,8 +91,14 @@ The signal in the strip can be adjusted to your analog setup in `System` > `Sign
 4. Wait for "Update complete", then turn the goggles off and on again.
 
 > [!IMPORTANT]
-> Coming from Ripples 2.0.0 or newer? It only installs its own updates, so go back to Ripples 1.2.3 first
-> (`Firmware` > `Browse Releases`). This resets your settings.
+> Coming from Ripples 2.0.0 or newer? It only installs its own updates, so go back to Ripples 1.2.3 first.
+> This resets your settings.
+>
+> On a normal BoxPro, use `Firmware` > `Browse Releases` > `Offline update request` with an SD card in, and select the
+> file it saves on the [Ripples releases page](https://lvty.ai/ripples/releases/) under 1.2.3. Copy the file you get
+> back to the SD card and install it with `Updates on SD card`.
+>
+> With Wi-Fi you can pick 1.2.3 directly in `Browse Releases`, but leave the SD card in.
 
 > [!NOTE]
 > The menu can be laggy for a second on the first start after an update. It should be smooth on the next start.
