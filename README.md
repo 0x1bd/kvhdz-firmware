@@ -5,8 +5,10 @@ Custom firmware for the HDZero BoxPro. Based on the official
 
 https://github.com/user-attachments/assets/2fcc1c2e-ac1f-4b81-8dd3-6e4c7f466465
 
-Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi and ELRS binding.
-Goggle 1 and 2 build with the new menu too, but nobody has tested that on real goggles yet.
+Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi.
+
+**Goggle 1 and 2 support is experimental.** It builds and runs in the emulator, but nobody has tested it on real goggles yet.
+There is no ready-made download for them, you have to [build it yourself](#build).
 
 **[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)** and see [how to install it](#install).
 
@@ -17,7 +19,7 @@ Goggle 1 and 2 build with the new menu too, but nobody has tested that on real g
 ### Analog
 
 - Less rolling when the signal gets bad
-- Filters: `Normal`, `Soft`, `Sharp`, `Range` and `Stock`
+- Filters: `Normal`, `Soft`, `Sharp`, `Range` and `Stock` (not on Goggle 1)
 - Brightness, contrast and saturation are saved separately from HDZero
 - Better channel picker while flying: select the band, then the channel
 
@@ -30,6 +32,7 @@ Goggle 1 and 2 build with the new menu too, but nobody has tested that on real g
 - Completely new menu
 - Shows which channels are in use
 - Video list with previews. You can play, mark and delete recordings
+- ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX
 - Short messages on screen, like `Recording started` or `SD card full`
 - Channel, voltage, recording time and signal in a strip at the top while flying
 - The battery warning gets stronger the emptier the battery is
