@@ -197,6 +197,21 @@ void save_row(void) {
     settings_put_osd_element_pos_y(&g_setting.osd.row, "row");
 }
 
+#define ANTENNA(i) g_setting.osd.element[OSD_GOGGLE_ANT0 + (i)].show
+
+int get_antennas(void) { return ANTENNA(0) || ANTENNA(1) || ANTENNA(2) || ANTENNA(3); }
+
+void set_antennas(int on) {
+    for (int i = 0; i < 4; i++)
+        ANTENNA(i) = on;
+}
+
+void save_antennas(void) {
+    static char *const keys[] = {"ant0", "ant1", "ant2", "ant3"};
+    for (int i = 0; i < 4; i++)
+        settings_put_osd_element_shown(ANTENNA(i), keys[i]);
+}
+
 void reset_row(void) {
     static char *const keys[OSD_GOGGLE_NUM] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
                                                "clock_date", "clock_time", "channel", "sd_rec", "vlq", "ant0", "ant1", "ant2", "ant3",

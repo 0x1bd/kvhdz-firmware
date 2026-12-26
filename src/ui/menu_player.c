@@ -75,12 +75,6 @@ static float time_x(float ms) {
     return LINE_X + LINE_W * (length ? LV_CLAMP(0, ms / length, 1) : 0);
 }
 
-static void draw_outlined(int x, int y, int size, bool right, const char *text) {
-    for (int i = 0; i < 4; i++)
-        draw_text(x + (i & 1 ? 2 : -2), y + (i & 2 ? 2 : -2), size, 0, right, 1, "%s", text);
-    draw_text(x, y, size, DRAW_WHITE, right, 1, "%s", text);
-}
-
 static void draw_line(float x, float top, float bottom, float w, uint32_t color) {
     draw_bar(x, top - 2, bottom + 2, w + 4, 0);
     draw_bar(x, top, bottom, w, color);
@@ -89,14 +83,14 @@ static void draw_line(float x, float top, float bottom, float w, uint32_t color)
 static void draw_time(int x, bool right, uint32_t ms) {
     char text[16];
     snprintf(text, sizeof(text), "%u:%02u", (unsigned)(ms / 60000), (unsigned)(ms / 1000 % 60));
-    draw_outlined(x, LINE_Y, 52, right, text);
+    draw_text_outlined(x, LINE_Y, 52, DRAW_WHITE, right, text);
 }
 
 static void draw_controls(uint32_t position) {
     const float x = time_x(s_time.p);
     draw_slot(0);
     if (!media) {
-        draw_outlined(80, LINE_Y, 52, false, "This video cannot be played");
+        draw_text_outlined(80, LINE_Y, 52, DRAW_WHITE, false, "This video cannot be played");
         return;
     }
     for (int i = 0; i <= TICKS; i++) {
@@ -109,7 +103,7 @@ static void draw_controls(uint32_t position) {
     draw_time(80, false, position);
     draw_time(1240, true, length);
     if (!playing)
-        draw_outlined(1240, LINE_Y - 56, 40, true, "Paused");
+        draw_text_outlined(1240, LINE_Y - 56, 40, DRAW_WHITE, true, "Paused");
 }
 
 static bool frame(float dt, bool repaint) {

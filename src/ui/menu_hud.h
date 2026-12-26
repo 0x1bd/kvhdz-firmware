@@ -25,6 +25,7 @@ typedef struct {
     uint32_t color;
     bool changing; // keeps room for the widest digits, so that the rest stays in place
     int bars, level[4];
+    bool marked; // gets a red line
 } hud_item_t;
 
 typedef struct {

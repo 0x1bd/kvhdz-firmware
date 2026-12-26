@@ -293,6 +293,11 @@ void draw_text(float x, float y, float size, uint32_t color, bool right, float a
     i->fw = (int)lroundf(size * 16), i->fx = (int)lroundf(left * 16), i->fy = (int)lroundf(y * 16);
     snprintf(i->text, sizeof(i->text), "%s", t);
 }
+void draw_text_outlined(int x, int y, int size, uint32_t color, bool right, const char *text) {
+    for (int i = 0; i < 4; i++)
+        draw_text(x + (i & 1 ? 2 : -2), y + (i & 2 ? 2 : -2), size, 0, right, 1, "%s", text);
+    draw_text(x, y, size, color, right, 1, "%s", text);
+}
 void draw_bar(float mid, float top, float bottom, float w, uint32_t c) {
     const float x = mid - w / 2;
     const int x1 = (int)floorf(x) - 1, y1 = (int)floorf(top) - 1;

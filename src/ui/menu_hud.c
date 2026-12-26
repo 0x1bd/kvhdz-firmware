@@ -10,7 +10,7 @@
 #include "ui/menu_draw.h"
 
 #define BLACK     0xFF010101
-#define VIDEO     0xFF7F7F7F // the video is visible here
+#define VIDEO     (0xFF000000 | DRAW_VIDEO)
 #define TEXT_SIZE 40
 #define CAPITAL   28 // height of a capital letter
 #define GAP       26 // between two items
@@ -118,7 +118,10 @@ hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud) {
     draw_slot(0);
     float x = start;
     for (int i = 0; i < hud->count; i++) {
-        draw_hud_item(&hud->items[i], x, base, s);
+        const hud_item_t *item = &hud->items[i];
+        draw_hud_item(item, x, base, s);
+        if (item->marked)
+            draw_box((int)x, lroundf(base + 4 * s), lroundf(item_width(item) * s), lroundf(4 * s), 0xFF2828);
         x += (item_width(&hud->items[i]) + GAP) * s;
     }
 

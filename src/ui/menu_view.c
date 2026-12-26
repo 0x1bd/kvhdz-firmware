@@ -14,11 +14,13 @@
 #include "core/common.hh"
 #include "core/input_actions.h"
 #include "core/osd.h"
+#include "core/osd_row.h"
 #include "core/scan.h"
 #include "core/sdcard_tools.h"
 #include "core/settings.h"
 #include "core/source.h"
 #include "ui/menu_draw.h"
+#include "ui/menu_editor.h"
 #include "ui/menu_items.h"
 #include "ui/menu_scan.h"
 #include "ui/menu_screen.h"
@@ -30,7 +32,6 @@
 #define FPS          ((int)(1000 / UI_REFRESH_MS))
 #define BASE_Y       412
 #define FLOOR_Y      (BASE_Y - 78)
-#define STRIP_H      168 // height of the menu over live video
 #define ROW_H        74
 #define MAP_X        332
 #define MAP_WIDTH    733
@@ -80,7 +81,7 @@ static spring_t *const springs[] = {&s_slab, &s_row, &s_item, &s_value, &s_map, 
 static bool owns_screen = false, repaint = false, changed = false, moving = false;
 static bool leaving = false, keep_place = false, autoscan = false;
 static double last_frame = 0, next_frame = 0;
-static int strip_y = 0;
+static menu_rows_t strip;
 
 static double now_ms(void) {
     struct timespec t;
@@ -268,14 +269,14 @@ static void draw_map(float tip) {
     }
 }
 
-static void draw_scale(const menu_item_t *m, float tip, int floor, float tall) {
+static void draw_scale(const menu_item_t *m, float tip) {
     const int ticks = LV_MIN(item_steps(m), MAX_TICKS);
     for (int i = 0; i <= ticks; i++) {
         const float x = SCALE_X + (float)SCALE_WIDTH * i / ticks;
-        draw_bar(x, floor - 7 - (16 + hump(x - tip, 70) * 26) * tall, floor - 7, ticks > 40 ? 3.5f : 8, DRAW_TICK);
+        draw_bar(x, FLOOR_Y - 23 - hump(x - tip, 70) * 26, FLOOR_Y - 7, ticks > 40 ? 3.5f : 8, DRAW_TICK);
     }
-    draw_bar(scale_x(m, value_before), floor - 7 - 78 * tall, floor - 7, ticks > 40 ? 3.5f : 8, DRAW_WHITE);
-    draw_bar(tip, floor - 7 - 105 * tall, floor + 12, 14, DRAW_RED);
+    draw_bar(scale_x(m, value_before), FLOOR_Y - 85, FLOOR_Y - 7, ticks > 40 ? 3.5f : 8, DRAW_WHITE);
+    draw_bar(tip, FLOOR_Y - 112, FLOOR_Y + 12, 14, DRAW_RED);
 }
 
 static void draw_items(float hidden) {
@@ -308,7 +309,7 @@ static void draw_items(float hidden) {
     }
 }
 
-static void draw_value(const menu_item_t *m, int base) {
+static void draw_value(const menu_item_t *m) {
     const bool number = m->type == MENU_NUMBER;
     const float value = spring_to(&s_value, menu_item_get(m), SPRING_TEXT);
     char text[48];
@@ -317,8 +318,8 @@ static void draw_value(const menu_item_t *m, int base) {
         return;
     if (number) {
         menu_item_text(m, (int)lroundf(value / m->step) * m->step, text, sizeof(text));
-        const bool small = m->text || live;
-        draw_text(1240, base + (small ? 8 : 20), small ? 92 : 120, DRAW_WHITE, true, 1, "%s", text);
+        const bool small = m->text;
+        draw_text(1240, BASE_Y + (small ? 8 : 20), small ? 92 : 120, DRAW_WHITE, true, 1, "%s", text);
         return;
     }
     const char *const *options = menu_item_options(m);
@@ -326,7 +327,7 @@ static void draw_value(const menu_item_t *m, int base) {
     for (int i = 0; options[i]; i++) {
         const float d = i - value;
         float away;
-        const float y = row_y(d, &away) - BASE_Y + base, alpha = live ? 1 - 2 * away : row_alpha(d);
+        const float y = row_y(d, &away), alpha = row_alpha(d);
         if (d > -4 && d < 4)
             draw_text(1240, y, size - away * (size - 52), away < .5f ? DRAW_WHITE : DRAW_LIGHT, true, alpha, "%s", options[i]);
     }
@@ -368,7 +369,7 @@ static void draw_scene(void) {
 
     draw_slot(SLOT_BARS);
     if (m && m->type == MENU_NUMBER)
-        draw_scale(m, slab + TIP, FLOOR_Y, 1);
+        draw_scale(m, slab + TIP);
     else
         draw_map(slab + TIP);
 
@@ -405,35 +406,18 @@ static void draw_scene(void) {
     draw_items(on_channel);
     draw_slot(SLOT_OPTIONS);
     if (current())
-        draw_value(current(), BASE_Y);
+        draw_value(current());
     draw_slot(SLOT_STATUS);
     draw_status();
     draw_logo();
 }
 
-static void draw_strip(void) {
+static void draw_live(void) {
     load_items();
-    const menu_item_t *m = current();
-    const int floor = strip_y + STRIP_H - DRAW_SLAB_H, base = floor + BASE_Y - FLOOR_Y;
-    const float slab = spring_to(&s_slab, slab_target(), 340, 27);
-    const float position = spring_to(&s_item, item, SPRING_TEXT);
-    char text[48];
-
-    draw_slot(SLOT_BARS);
-    if (level == 2 && m->type == MENU_NUMBER)
-        draw_scale(m, slab + TIP, floor, .45f);
-    draw_slot(SLOT_SLAB);
-    draw_slab(slab, floor);
-    draw_slot(SLOT_ITEMS);
-    for (int i = 0; i < visible_count; i++) {
-        float away;
-        const float y = row_y(i - position, &away) - BASE_Y + base, alpha = 1 - 2 * away;
-        draw_text(80, y, draw_text_fit(visible[i]->name, 92, 400), DRAW_WHITE, false, alpha, "%s", visible[i]->name);
-        menu_item_text(visible[i], menu_item_get(visible[i]), text, sizeof(text));
-        draw_text(1240, y, 72, DRAW_WHITE, true, level == 2 ? 0 : alpha, "%s", text);
-    }
-    draw_slot(SLOT_OPTIONS);
-    draw_value(m, base);
+    if (level == 2)
+        menu_editor_value(strip, current(), live->lines, repaint);
+    else
+        menu_editor_list(strip, visible, visible_count, item, live->lines, repaint);
 }
 
 bool menu_is_open(void) {
@@ -502,22 +486,27 @@ static void take_screen(void) {
 }
 
 static void place_strip(void) {
-    const int y = live->at_top && live->at_top() ? 0 : DRAW_HEIGHT - STRIP_H;
-    if (y == strip_y && !repaint)
+    load_items();
+    static bool was_editing = false;
+    const bool editing = level == 2;
+    const menu_rows_t rows = menu_editor_place(osd_row_y(), live->lines, editing);
+    repaint |= editing != was_editing;
+    was_editing = editing;
+    if (rows.y == strip.y && rows.h == strip.h && !repaint)
         return;
-    strip_y = y;
+    strip = rows;
     repaint = true;
-    ui_keep_rows(strip_y, strip_y + STRIP_H);
+    ui_keep_rows(strip.y, strip.y + strip.h);
 }
 
 static void start_live(void) {
     app_state_push(live->state);
-    draw_background(0x010101); // as the other elements over the video, never pure black
+    draw_background(DRAW_VIDEO);
     opened = live;
     item = 0, level = 1;
     repaint = true;
     place_strip();
-    draw_strip();
+    draw_live();
     for (int i = 0; i < (int)(sizeof(springs) / sizeof(springs[0])); i++)
         spring_snap(springs[i], springs[i]->target);
     last_frame = now_ms();
@@ -540,11 +529,12 @@ static void live_frame(float dt) {
         repaint = true;
     }
     place_strip();
-    const bool go = step(dt) || changed;
+    bool go = step(dt) || changed;
+    go |= menu_editor_step(dt);
     changed = false;
     if (go || repaint) {
-        draw_strip();
-        draw_commit(repaint, strip_y, strip_y + STRIP_H);
+        draw_live();
+        draw_commit(repaint, strip.y, strip.y + strip.h);
         repaint = false;
     }
 }

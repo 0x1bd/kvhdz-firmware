@@ -4,7 +4,6 @@
 
 #include <minIni.h>
 
-#include "core/osd_row.h"
 #include "core/app_state.h"
 #include "core/battery.h"
 #include "core/common.hh"
@@ -189,7 +188,7 @@ static const menu_item_t source[] = {
 };
 
 static const menu_item_t picture[] = {
-    {LIVE("Adjust live", APP_STATE_IMS), .shown = has_live_video},
+    {LIVE("Adjust live", APP_STATE_IMS), .lines = 3, .shown = has_live_video},
     {NUMBER("Screen", image.oled, "image", "oled", MIN_SCREEN_BRIGHTNESS, MAX_SCREEN_BRIGHTNESS, 1), .shown = menu_is_live, .changed = apply_screen},
     {CHOICE("Filter", image_analog.filter, "image_analog", "filter", "Normal", "Soft", "Sharp", "Range", "Stock"), .shown = has_filters, .changed = apply_filter},
     {NUMBER("Brightness", image_analog.brightness, "image_analog", "brightness", 0, 78, 1), .shown = is_analog, .changed = apply_brightness},
@@ -262,10 +261,7 @@ static const menu_item_t info[] = {
     {SHOWN("Voltage", BATTERY_VOLTAGE, "battery_voltage")},
     {SHOWN("Recording", SD_REC, "sd_rec")},
     {SHOWN("Signal", VLQ, "vlq")},
-    {SHOWN("Antenna 1", ANT0, "ant0")},
-    {SHOWN("Antenna 2", ANT1, "ant1")},
-    {SHOWN("Antenna 3", ANT2, "ant2")},
-    {SHOWN("Antenna 4", ANT3, "ant3")},
+    {SHOWN("Antennas", ANT0, "ant0"), .get = get_antennas, .set = set_antennas, .saved = save_antennas},
     {SHOWN("VTX temp", VTX_TEMP, "vtx_temp")},
     {SHOWN("Latency lock", LATENCY_LOCK, "latency_lock")},
     {SHOWN("Fan", TOPFAN_SPEED, "topfan_speed")},
@@ -275,8 +271,8 @@ static const menu_item_t info[] = {
     {SHOWN("Goggle temp", VRX_TEMP, "vrx_temp")},
     {CHOICE("Signal style", osd.signal_bar, "osd", "signal_bar", "Steps", "Bar")},
     {CHOICE("Size", osd.size, "osd", "size", "Small", "Normal", "Large")},
-    {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},
     {.name = "Up, down", .type = MENU_NUMBER, .max = 666, .step = 2, .get = get_row_y, .set = set_row_y, .saved = save_row},
+    {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},
     {ACTION("Reset all", reset_row), .confirm = true},
 };
 
@@ -285,7 +281,7 @@ static const menu_item_t osd[] = {
     {CHOICE("Aspect ratio", osd.embedded_mode, "osd", "embedded_mode", "4:3", "16:9")},
     {CHOICE("Orbit", osd.orbit, "osd", "orbit", "Off", "Low", "High"), .changed = apply_orbit},
     {CHOICE("Voltage", power.osd_display_mode, "power", "osd_display_mode", "Battery", "One cell")},
-    {LIVE("Goggle OSD", APP_STATE_OSD_ELEMENT_PREV), .items = info, .count = COUNT(info), .shown = has_live_video, .at_top = osd_row_is_low},
+    {LIVE("Goggle OSD", APP_STATE_OSD_ELEMENT_PREV), .items = info, .count = COUNT(info), .shown = has_live_video, .lines = 6},
 };
 
 static const menu_item_t battery[] = {

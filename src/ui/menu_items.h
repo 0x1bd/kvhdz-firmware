@@ -42,7 +42,7 @@ typedef struct menu_item {
     const struct menu_item *items;
     int count;
     app_state_t state;
-    bool (*at_top)(void);
+    int lines; // of the list over the live video
 
     bool (*shown)(void);
     void (*changed)(void);
