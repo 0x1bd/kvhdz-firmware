@@ -53,8 +53,12 @@ static bool frame(float dt, bool repaint) {
 }
 
 static void key(menu_key_t key) {
-    if (!working && !result.stay)
+    if (working) {
+        if (work.cancel && key != MENU_KEY_NEXT && key != MENU_KEY_PREV)
+            work.cancel();
+    } else if (!result.stay) {
         menu_open_screen(NULL);
+    }
 }
 
 static const menu_screen_t work_screen = {frame, key};

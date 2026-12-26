@@ -59,12 +59,15 @@ static bool has_sound(void) { return g_setting.record.audio; }
 static bool has_clock_battery(void) { return rtc_has_battery() == 0; }
 static bool fan_is_manual(void) { return !g_setting.fans.auto_mode; }
 static bool cells_are_manual(void) { return g_setting.power.cell_count_mode == SETTING_POWER_CELL_COUNT_MODE_MANUAL; }
-#ifdef HDZBOXPRO
+#ifdef HDZGOGGLE
+static bool has_filters(void) { return false; }
+#else
 static bool has_filters(void) { return is_analog(); }
+#endif
+#ifdef HDZBOXPRO
 static bool has_side_fans(void) { return false; }
 static bool has_module_power(void) { return false; }
 #else
-static bool has_filters(void) { return false; }
 static bool has_side_fans(void) { return fan_is_manual(); }
 static bool has_module_power(void) { return getHwRevision() >= HW_REV_2; }
 #endif
@@ -74,6 +77,8 @@ static bool has_two_receivers(void) { return true; }
 static bool has_two_receivers(void) { return false; }
 #endif
 static bool has_esp32(void) { return g_setting.has_all_features; }
+static bool elrs_is_on(void) { return g_setting.elrs.enable; }
+static bool can_send_channel(void) { return elrs_is_on() && (g_source_info.source == SOURCE_HDZERO || (g_source_info.source == SOURCE_AV_MODULE && source_has_tuner())); }
 static bool has_live_video(void) { return !menu_is_live() && g_source_info.source != SOURCE_HDMI_IN; }
 static bool analog_menu(void) { return is_analog() && !menu_is_live(); }
 static bool digital_menu(void) { return is_digital() && !menu_is_live(); }
@@ -309,12 +314,19 @@ static const menu_item_t firmware[] = {
     {ACTION("Reset settings", reset_settings), .confirm = true},
 };
 
+static const menu_item_t elrs[] = {
+    {SWITCH("Backpack", elrs.enable, "elrs", "enable"), .saved = save_elrs},
+    {ACTION("Bind", bind_elrs), .shown = elrs_is_on},
+    {ACTION("Send channel", send_channel), .text = text_channel, .shown = can_send_channel},
+    {ACTION("Start Wi-Fi", start_elrs_wifi), .shown = elrs_is_on},
+};
+
 static const menu_item_t system_items[] = {
     {CHOICE("At start", autoscan.status, "autoscan", "status", "Scan", "Live video", "Menu")},
     {CHOICE("Start with", autoscan.source, "autoscan", "source", "Last", "HDZero", "Analog", "AV in", "HDMI in")},
     {SWITCH("Remember place", menu.remember_place, "menu", "remember_place")},
     {LIST("Clock", clock_items), .text = text_clock},
-    {SWITCH("ELRS", elrs.enable, "elrs", "enable"), .shown = has_esp32, .saved = save_elrs},
+    {LIST("ELRS", elrs), .shown = has_esp32, .text = text_elrs},
     {LIST("Signal meter", signal_meter), .shown = source_has_tuner},
     {LIST("Firmware", firmware)},
     {ACTION("Sleep", go_sleep)},

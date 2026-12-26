@@ -42,6 +42,11 @@ void measure_silence(void);
 void measure_signal(void);
 menu_text_t text_silence, text_signal;
 
+void bind_elrs(void);
+void send_channel(void);
+void start_elrs_wifi(void);
+menu_text_t text_elrs, text_channel;
+
 const char *const *firmware_files(void); // "No" and every file on the card
 int get_firmware(void);
 void set_firmware(int);

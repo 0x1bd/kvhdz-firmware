@@ -11,6 +11,7 @@
 #include <minIni.h>
 
 #include "core/common.hh"
+#include "core/elrs.h"
 #include "core/firmware.h"
 #include "core/ht.h"
 #include "core/input_actions.h"
@@ -20,6 +21,7 @@
 #include "core/settings.h"
 #include "core/video_files.h"
 #include "driver/beep.h"
+#include "driver/esp32.h"
 #include "driver/rtc.h"
 #include "driver/rtc6715.h"
 #include "ui/menu_screen.h"
@@ -323,6 +325,67 @@ void text_silence(char *buf, int len, int value) {
 
 void text_signal(char *buf, int len, int value) {
     snprintf(buf, len, "%.2f V", g_setting.analog_rssi.calib_max / 1000.0);
+}
+
+static mspAwaitResposne_e set_backpack_mode(char mode) {
+    msp_send_packet(MSP_SET_MODE, MSP_PACKET_COMMAND, 1, (uint8_t *)&mode);
+    return msp_await_resposne(MSP_SET_MODE, 1, (uint8_t *)"P", 1000);
+}
+
+static menu_result_t do_bind(void) {
+    mspAwaitResposne_e response = set_backpack_mode('B');
+    if (response == AWAIT_TIMEDOUT || response == AWAIT_FAILED)
+        return (menu_result_t){"Not started", "The backpack does not answer"};
+    if (response == AWAIT_SUCCESS)
+        response = msp_await_resposne(MSP_SET_MODE, 1, (uint8_t *)"O", 120000);
+
+    switch (response) {
+    case AWAIT_SUCCESS:
+        return (menu_result_t){"Bound", "The goggles are bound to your radio"};
+    case AWAIT_CANCELLED: // only a restart ends the binding
+        disable_esp32();
+        usleep(100000);
+        enable_esp32();
+        return nothing;
+    default:
+        return (menu_result_t){"Not bound", "Nothing was found, please try again"};
+    }
+}
+
+void bind_elrs(void) {
+    menu_work(&(menu_work_t){"Binding", "Start binding on your radio, press to cancel", do_bind, .cancel = msp_cancel_await});
+}
+
+static menu_result_t do_start_wifi(void) {
+    if (set_backpack_mode('W') != AWAIT_SUCCESS)
+        return (menu_result_t){"Not started", "The backpack does not answer"};
+    return (menu_result_t){"Wi-Fi is on", "Turn the backpack off and on to stop it"};
+}
+
+void start_elrs_wifi(void) {
+    menu_work(&(menu_work_t){"Starting", "Wi-Fi of the ELRS backpack", do_start_wifi});
+}
+
+void text_channel(char *buf, int len, int value) {
+    const bool hdzero = g_source_info.source == SOURCE_HDZERO;
+    snprintf(buf, len, "%s", channel2str(hdzero, g_setting.source.hdzero_band, hdzero ? g_setting.scan.channel & 0x7F : g_setting.source.analog_channel));
+}
+
+static menu_result_t do_send_channel(void) {
+    static char line[32];
+    char channel[8];
+    msp_channel_update();
+    text_channel(channel, sizeof(channel), 0);
+    snprintf(line, sizeof(line), "%s was sent to your VTX", channel);
+    return (menu_result_t){"Sent", line};
+}
+
+void send_channel(void) {
+    menu_work(&(menu_work_t){"Sending", "", do_send_channel});
+}
+
+void text_elrs(char *buf, int len, int value) {
+    snprintf(buf, len, "%s", g_setting.elrs.enable ? "On" : "Off");
 }
 
 #if defined(HDZGOGGLE)
