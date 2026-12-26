@@ -90,6 +90,10 @@ The signal in the strip can be adjusted to your analog setup in `System` > `Sign
 3. Go to `System` > `Firmware` > `Update` and select the file. On the official firmware it's `Firmware` > `Update Goggle`.
 4. Wait for "Update complete", then turn the goggles off and on again.
 
+> [!IMPORTANT]
+> Coming from Ripples 2.0.0 or newer? It only installs its own updates, so go back to Ripples 1.2.3 first
+> (`Firmware` > `Browse Releases`). This resets your settings.
+
 > [!NOTE]
 > The menu can be laggy for a second on the first start after an update. It should be smooth on the next start.
 
