@@ -602,9 +602,9 @@ void menu_frame(void) {
 
     // every frame is shown for whole refreshes
     static double shown_until = 0;
-    if (fabs(now - shown_until) > 50)
+    if (!moving || fabs(now - shown_until) > 100)
         shown_until = now - UI_REFRESH_MS;
-    const int refreshes = LV_MAX(1, lround((now - shown_until) / UI_REFRESH_MS));
+    const int refreshes = LV_CLAMP(1, lround((now - shown_until) / UI_REFRESH_MS), 6);
     shown_until += refreshes * UI_REFRESH_MS;
     dt = refreshes * UI_REFRESH_MS / 1000;
 
