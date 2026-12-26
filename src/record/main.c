@@ -193,6 +193,18 @@ void record_saveStatus(RecordContext_t *recCtx, RecordStatus_e recStatus) {
     recCtx->statusSaved = recCtx->status;
 }
 
+// Stars go to this file, and their time counts from when it was written
+static void record_saveFileName(const char *sFile) {
+    FILE *file = fopen(NOW_RECORDING_FILE ".tmp", "w");
+    if (!file) {
+        LOGE("can't open %s: %s", NOW_RECORDING_FILE ".tmp", strerror(errno));
+        return;
+    }
+    fprintf(file, "%s", sFile);
+    fclose(file);
+    rename(NOW_RECORDING_FILE ".tmp", NOW_RECORDING_FILE);
+}
+
 int record_takePicture(RecordContext_t *recCtx, char *sFile) {
     int ret = SUCCESS;
 
@@ -428,11 +440,7 @@ int record_start(RecordContext_t *recCtx) {
     record_saveStatus(recCtx, REC_statusRun);
     recCtx->nbFileIndex++;
 
-    FILE *recording_file = fopen(NOW_RECORDING_FILE, "w");
-    if (recording_file) {
-        fprintf(recording_file, "%s", sFile);
-        fclose(recording_file);
-    }
+    record_saveFileName(sFile);
 
     switch (recCtx->params.fileNaming) {
     case NAMING_CONTIGUOUS:
@@ -558,6 +566,7 @@ bool record_pack(RecordContext_t *recCtx) {
 
     recCtx->tickBegin = get_tickCount();
     recCtx->nbFileIndex++;
+    record_saveFileName(sFile);
     vi2venc_requestIFrame(recCtx->vv);
 
     pthread_mutex_unlock(&recCtx->mutex);

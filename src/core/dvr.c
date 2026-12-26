@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <log/log.h>
@@ -24,7 +25,6 @@
 bool dvr_is_recording = false;
 bool record_pending = false;
 
-static time_t dvr_recording_start = 0;
 static pthread_mutex_t dvr_mutex;
 
 // The recorder keeps its pid file locked while it runs
@@ -204,12 +204,14 @@ void dvr_star() {
         FILE *now_recording_file = fopen(NOW_RECORDING_FILE, "r");
         if (now_recording_file) {
             const size_t read_count = fread(current_dvr_file, 1, sizeof(current_dvr_file) - 1, now_recording_file);
-            if (ferror(now_recording_file) == 0) {
+            struct stat info;
+            if (read_count > 0 && ferror(now_recording_file) == 0 && fstat(fileno(now_recording_file), &info) == 0) {
                 current_dvr_file[read_count] = '\0';
                 strcat(current_dvr_file, REC_starSUFFIX);
                 FILE *like_file = fopen(current_dvr_file, "a");
                 if (like_file) {
-                    unsigned recording_duration_s = time(NULL) - dvr_recording_start;
+                    // The recorder writes this file again for every new video
+                    unsigned recording_duration_s = time(NULL) - info.st_mtime;
                     unsigned minutes = recording_duration_s / 60;
                     unsigned seconds = recording_duration_s % 60;
                     fprintf(like_file, REC_starFORMAT, minutes, seconds);
@@ -382,7 +384,6 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
                 osd_message(false, "%s", _lang("Recording started"));
                 usleep(100 * 1000);
                 system_script(REC_START);
-                dvr_recording_start = time(NULL);
                 sleep(2); // wait for record process
             } else {
                 record_pending = true;
