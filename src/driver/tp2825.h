@@ -17,6 +17,7 @@ typedef enum {
     TP2825_FILTER_COUNT
 } tp2825_filter_t;
 
+void TP2825_Filter_Init(bool readable);
 void TP2825_Set_Filter(uint8_t filter);
 void TP2825_Set_Hold(bool hold, bool is_pal);
 void TP2825_orbit(int orbit_setting);

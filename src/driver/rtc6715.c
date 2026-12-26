@@ -90,9 +90,7 @@ static void rtc6715_set_ch(int ch) {
 
     MM_Write(0x00, 0x08);
     MM_Write(0x01, tab[ch]);
-#if defined(HDZBOXPRO)
     AV_Hold_Reset();
-#endif
 
     LOGD("Set_RTC6715: %d", (uint16_t)ch);
 }

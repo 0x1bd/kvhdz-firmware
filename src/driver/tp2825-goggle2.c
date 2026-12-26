@@ -73,6 +73,10 @@ void TP2825_init(bool is_av_in, bool is_pal) {
 
     I2C_Write(ADDR_TP2825, 0x06, 0x80);
 
+    // the chip has just been reset
+    TP2825_Filter_Init(I2C_Read(ADDR_TP2825, 0x10) == 0x10 && I2C_Read(ADDR_TP2825, 0x11) == 0x48);
+    TP2825_Set_Hold(false, is_pal);
+
     LOGI("TP2825 init: is_av_in=%d, is_pal=%d", is_av_in, is_pal);
 }
 
@@ -102,7 +106,5 @@ void TP2825_Switch_CH(bool is_av_in) {
 }
 
 void TP2825_Set_Clamp(int idx) {}
-void TP2825_Set_Filter(uint8_t filter) {}
-void TP2825_Set_Hold(bool hold, bool is_pal) {}
 void TP2825_Set_Pclk(uint8_t inv) {}
 #endif
