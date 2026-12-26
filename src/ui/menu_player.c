@@ -64,6 +64,7 @@ static void load_stars(const char *file) {
 }
 
 static void quit(void) {
+    draw_over_video(false);
     if (media)
         media_exit(media);
     media = NULL;
@@ -74,28 +75,41 @@ static float time_x(float ms) {
     return LINE_X + LINE_W * (length ? LV_CLAMP(0, ms / length, 1) : 0);
 }
 
+static void draw_outlined(int x, int y, int size, bool right, const char *text) {
+    for (int i = 0; i < 4; i++)
+        draw_text(x + (i & 1 ? 2 : -2), y + (i & 2 ? 2 : -2), size, 0, right, 1, "%s", text);
+    draw_text(x, y, size, DRAW_WHITE, right, 1, "%s", text);
+}
+
+static void draw_line(float x, float top, float bottom, float w, uint32_t color) {
+    draw_bar(x, top - 2, bottom + 2, w + 4, 0);
+    draw_bar(x, top, bottom, w, color);
+}
+
 static void draw_time(int x, bool right, uint32_t ms) {
-    draw_text(x, LINE_Y, 52, DRAW_WHITE, right, 1, "%u:%02u", (unsigned)(ms / 60000), (unsigned)(ms / 1000 % 60));
+    char text[16];
+    snprintf(text, sizeof(text), "%u:%02u", (unsigned)(ms / 60000), (unsigned)(ms / 1000 % 60));
+    draw_outlined(x, LINE_Y, 52, right, text);
 }
 
 static void draw_controls(uint32_t position) {
     const float x = time_x(s_time.p);
     draw_slot(0);
     if (!media) {
-        draw_text(80, LINE_Y, 52, DRAW_WHITE, false, 1, "This video cannot be played");
+        draw_outlined(80, LINE_Y, 52, false, "This video cannot be played");
         return;
     }
     for (int i = 0; i <= TICKS; i++) {
         const float tick = LINE_X + (float)LINE_W * i / TICKS, d = fminf(1, fabsf(tick - x) / 60);
-        draw_bar(tick, LINE_Y - 14 - 22 * (1 - d * d) * (1 - d * d), LINE_Y, 4, tick <= x ? DRAW_LIGHT : DRAW_TICK);
+        draw_line(tick, LINE_Y - 14 - 22 * (1 - d * d) * (1 - d * d), LINE_Y, 4, tick <= x ? DRAW_LIGHT : DRAW_TICK);
     }
     for (int i = 0; i < star_count; i++)
-        draw_bar(time_x(stars[i]), LINE_Y - 52, LINE_Y, 6, DRAW_WHITE);
-    draw_bar(x, LINE_Y - 72, LINE_Y + 12, 12, DRAW_RED);
+        draw_line(time_x(stars[i]), LINE_Y - 52, LINE_Y, 6, DRAW_WHITE);
+    draw_line(x, LINE_Y - 72, LINE_Y + 12, 12, DRAW_RED);
     draw_time(80, false, position);
     draw_time(1240, true, length);
     if (!playing)
-        draw_text(1240, LINE_Y - 56, 40, DRAW_LIGHT, true, 1, "Paused");
+        draw_outlined(1240, LINE_Y - 56, 40, true, "Paused");
 }
 
 static bool frame(float dt, bool repaint) {
@@ -117,7 +131,7 @@ static bool frame(float dt, bool repaint) {
     if (repaint)
         ui_fill(0, 0, DRAW_HEIGHT);
 
-    const bool show = !media || !playing || seeking || lv_tick_elaps(shown_at) < SHOW_MS;
+    const bool show = !media || seeking || lv_tick_elaps(shown_at) < SHOW_MS;
     if (!show) {
         if (visible)
             ui_fill(0, TOP, DRAW_HEIGHT);
@@ -184,5 +198,6 @@ void menu_play(const char *file) {
     shown_at = lv_tick_get();
     media = media_instantiate(name, notify);
     control(PLAYER_START, 0);
+    draw_over_video(true);
     menu_open_screen(&screen);
 }

@@ -27,9 +27,14 @@ LV_IMG_DECLARE(img_logo);
 
 static uint32_t buf[SW * SH];
 static uint32_t background = 0xFF000000;
+static bool over_video = false;
 
 void draw_background(uint32_t color) {
     background = 0xFF000000 | color;
+}
+
+void draw_over_video(bool on) {
+    over_video = on;
 }
 
 typedef enum { NONE,
@@ -47,7 +52,7 @@ typedef struct {
     char text[TEXT_MAX];
     const uint32_t *pixels;
 } item_t;
-#define MAX_ITEMS 180
+#define MAX_ITEMS 240
 static item_t items[2][MAX_ITEMS];
 static int cur_list = 0;
 static uint8_t dirty[TY][TX];
@@ -334,7 +339,7 @@ static void draw_areas(void) {
         const area_t a = areas[i];
         for (int y = a.y1; y < a.y2; y++)
             for (uint32_t *p = &buf[y * SW + a.x1], *e = p + a.x2 - a.x1; p < e; p++)
-                *p = background;
+                *p = over_video ? 0 : background;
         for (int k = 0; k < MAX_ITEMS; k++)
             draw_item(&drawn_items[k], a.x1, a.y1, a.x2, a.y2);
     }

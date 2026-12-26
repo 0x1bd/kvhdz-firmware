@@ -19,6 +19,7 @@ extern "C" {
 // Every element has a fixed slot, only slots that differ from the last picture are repainted.
 void draw_slot(int slot);
 void draw_background(uint32_t color);
+void draw_over_video(bool on); // nothing instead of the background
 void draw_text(float x, float y, float size, uint32_t color, bool right, float alpha, const char *fmt, ...);
 int draw_text_width(const char *text, int size);
 float draw_text_fit(const char *text, float size, int width);
