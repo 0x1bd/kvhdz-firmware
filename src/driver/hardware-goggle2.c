@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <log/log.h>
+#include <minIni.h>
 
 #include "../core/app_state.h"
 #include "../core/common.hh"
@@ -824,7 +825,7 @@ void Source_AV(bool is_av_in) {
     TP2825_Switch_CH(g_hw_stat.is_av_in);
 
     AV_Mode_Switch_fpga(g_setting.source.analog_format);
-    g_hw_stat.av_pal_w = g_setting.source.analog_format;
+    g_hw_stat.av_pal_w = g_hw_stat.av_pal[is_av_in] = g_setting.source.analog_format;
 
     vclk_phase_set(VIDEO_SOURCE_AV_IN, 0);
     pclk_phase_set(VIDEO_SOURCE_AV_IN);
@@ -938,6 +939,7 @@ int AV_in_detect() // return = 1: vtmg to V536 changed
             hold = false;
             TP2825_Set_Hold(false, false);
             g_hw_stat.av_pal_w = g_hw_stat.av_pal_w ? 0 : 1;
+            g_hw_stat.av_pal[g_hw_stat.is_av_in] = g_hw_stat.av_pal_w;
 
             TP2825_Switch_Mode(g_hw_stat.av_pal_w);
             AV_Mode_Switch(g_hw_stat.av_pal_w);
@@ -949,6 +951,9 @@ int AV_in_detect() // return = 1: vtmg to V536 changed
 
             g_hw_stat.av_valid[g_hw_stat.is_av_in] = 0;
             ret = 1;
+
+            g_setting.source.analog_format = g_hw_stat.av_pal_w;
+            ini_putl("source", "analog_format", g_setting.source.analog_format, SETTING_INI);
 
             LOGI("AV_in_detect -- switch: av_pal = %d,  rdat = %02x\n", g_hw_stat.av_pal_w, rdat);
         } else {
