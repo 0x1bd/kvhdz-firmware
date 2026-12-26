@@ -497,14 +497,16 @@ int osd_init(void) {
     create_osd_scr();
 
     fc_osd_init(0, OFFSET_X, OFFSET_Y);
-    osd_row_create(scr_osd[0], false);
-    osd_row_create(scr_osd[1], true);
 
 #if defined(HDZGOGGLE) || defined(HDZGOGGLE2)
     fc_osd_init(1, OFFSET_X + (OFFSET_X >> 1), OFFSET_Y + (OFFSET_Y >> 1));
 #elif defined(HDZBOXPRO)
     fc_osd_init(1, OFFSET_X, OFFSET_Y);
 #endif
+
+    // after the OSD of the drone, to be over it
+    osd_row_create(scr_osd[0], false);
+    osd_row_create(scr_osd[1], true);
 
     osd_message_create(0);
     osd_message_create(1);
