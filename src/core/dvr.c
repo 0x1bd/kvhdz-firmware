@@ -236,7 +236,7 @@ void dvr_star() {
                     unsigned seconds = recording_duration_s % 60;
                     fprintf(like_file, REC_starFORMAT, minutes, seconds);
                     fclose(like_file);
-                    osd_message(false, "%s %02u:%02u", _lang("Bookmark at"), minutes, seconds);
+                    osd_message(false, "%s %02u:%02u", _lang("Marked at"), minutes, seconds);
                 }
             }
             fclose(now_recording_file);
@@ -367,6 +367,12 @@ static void dvr_update_record_conf() {
     sync();
 }
 
+// the red dot is enough if it's there
+static void tell_recording(const char *text) {
+    if (!g_setting.osd.is_visible || !g_setting.osd.element[OSD_GOGGLE_SD_REC].show)
+        osd_message(false, "%s", _lang(text));
+}
+
 void dvr_cmd(osd_dvr_cmd_t cmd) {
     LOGI("dvr_cmd: sdcard=%d, recording=%d, cmd=%d", g_sdcard_enable, dvr_is_recording, cmd);
 
@@ -401,7 +407,7 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
             if (g_sdcard_ready) {
                 dvr_is_recording = true;
                 record_pending = false;
-                osd_message(false, "%s", _lang("Recording started"));
+                tell_recording("Recording started");
                 usleep(100 * 1000);
                 system_script(REC_START);
                 sleep(2); // wait for record process
@@ -413,7 +419,7 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
     } else {
         if (dvr_is_recording) {
             dvr_is_recording = false;
-            osd_message(false, "%s", _lang("Recording stopped"));
+            tell_recording("Recording stopped");
             system_script(REC_STOP);
             sleep(2); // wait for record process
         }

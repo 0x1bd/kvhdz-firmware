@@ -214,7 +214,7 @@ static bool frame(float dt, bool repaint) {
         draw_text(PIC_X, PIC_Y - 28, draw_text_fit(name, 52, PIC_W), DRAW_WHITE, false, 1, "%s", name);
     draw_slot(18);
     draw_text(PIC_X, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, false, 1, "%d MB", video->size);
-    draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, true, is_marked(video) || video->star, "%s", is_marked(video) ? "Marked" : "With stars");
+    draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, true, is_marked(video) || video->star, "%s", is_marked(video) ? "Marked" : "With marks");
     draw_text(1240, 72, 40, DRAW_GRAY, true, 1, "%d of %d", selected + 1, count);
     draw_commit(repaint, 0, DRAW_HEIGHT);
     return go;
