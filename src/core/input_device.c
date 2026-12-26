@@ -194,7 +194,7 @@ void tune_channel(uint8_t action) {
             if (g_setting.scan.channel != tune_ch) {
                 g_setting.scan.channel = tune_ch;
                 ini_putl("scan", "channel", g_setting.scan.channel, SETTING_INI);
-                dvr_cmd(DVR_STOP);
+                dvr_stop();
                 hdzero_switch_channel(g_setting.scan.channel - 1);
                 if (action == DIAL_KEY_PRESS) {
                     msp_channel_update();
@@ -204,7 +204,7 @@ void tune_channel(uint8_t action) {
             if (g_setting.source.analog_channel != tune_ch) {
                 g_setting.source.analog_channel = tune_ch;
                 ini_putl("source", "analog_channel", g_setting.source.analog_channel, SETTING_INI);
-                dvr_cmd(DVR_STOP);
+                dvr_stop();
                 rtc6715.set_ch(g_setting.source.analog_channel - 1);
                 if (action == DIAL_KEY_PRESS) {
                     msp_channel_update();

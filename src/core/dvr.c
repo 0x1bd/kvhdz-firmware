@@ -25,6 +25,7 @@
 bool dvr_is_recording = false;
 bool record_pending = false;
 
+static volatile bool is_stopping = false;
 static pthread_mutex_t dvr_mutex;
 
 // The recorder keeps its pid file locked while it runs
@@ -44,7 +45,7 @@ static bool recorder_is_running() {
 // 5=SD card Full,6=Encoder error,7=Open Record File Failed
 void dvr_update_status() {
     pthread_mutex_lock(&dvr_mutex);
-    if (dvr_is_recording) {
+    if (dvr_is_recording && !is_stopping) {
         int ret = -1;
         FILE *fp = fopen("/tmp/record.dat", "r");
         if (fp) {
@@ -195,6 +196,25 @@ void dvr_toggle() {
     pthread_t thread;
     if (pthread_create(&thread, NULL, toggle_thread, NULL) == 0)
         pthread_detach(thread);
+}
+
+static void *stop_thread(void *arg) {
+    dvr_cmd(DVR_STOP);
+    is_stopping = false;
+    return NULL;
+}
+
+// Doesn't wait for the recorder, so changing the channel doesn't take seconds
+void dvr_stop() {
+    if (is_stopping)
+        return;
+
+    pthread_t thread;
+    is_stopping = true;
+    if (pthread_create(&thread, NULL, stop_thread, NULL) == 0)
+        pthread_detach(thread);
+    else
+        stop_thread(NULL);
 }
 
 void dvr_star() {
