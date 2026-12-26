@@ -15,6 +15,8 @@ VAcount=1
 VAwrites=0
 RXcount=2
 RXwrites=0
+READBACK=/tmp/readback.bin
+LOG=/mnt/extsd/write_flashes.log
 
 function gpio_export()
 {
@@ -88,42 +90,99 @@ function gpio_clear_reset()
 	echo "0">/sys/class/gpio/gpio228/value
 }
 
-function check_mtd_write()
+function file_md5()
+{
+	( md5sum "$1" || /mnt/app/services/busybox/busybox md5sum "$1" ) 2>/dev/null | cut -d " " -f 1
+}
+
+# Copy a part of a chip to a file. In small pieces, because the driver of the
+# VA flash fails when more is read at once (mtd_debug read does that).
+# eg: read_mtd /dev/mtdX offset size file
+function read_mtd()
+{
+	blocks=$(($3 / 4096))
+	rest=$(($3 % 4096))
+	rm -f $4 $4.rest
+	dd if=$1 of=$4 bs=4096 skip=$(($2 / 4096)) count=$blocks || return 1
+	if [ $rest -gt 0 ]; then
+		mtd_debug read $1 $(($2 + blocks * 4096)) $rest $4.rest || return 1
+		cat $4.rest >> $4
+		rm -f $4.rest
+	fi
+	[ `ls -l $4 | awk '{print $5}'` == $3 ]
+}
+
+# write a file and compare the chip with it
+# eg: write_part /dev/mtdX offset bin-file
+function write_part()
 {
 	filesize=`ls -l $3 | awk '{print $5}'`
+	echo mtd_debug write $1 $2 $filesize $3
+	mtd_debug write $1 $2 $filesize $3
+	written=$?
+
+	want=`file_md5 $3`
+	if [ -z "$want" ] || ! read_mtd $1 $2 $filesize $READBACK; then
+		echo "$1 can not be checked"
+		rm -f $READBACK $READBACK.rest
+		return $written
+	fi
+	got=`file_md5 $READBACK`
+	rm -f $READBACK
+
+	if [ "$want" != "$got" ]; then
+		echo "$1 content is WRONG"
+		return 1
+	fi
+	echo "$1 content is ok"
+}
+
+function write_chip()
+{
 	mtd_info=`mtd_debug info $1`
 	echo "$mtd_info"
-	mtdsize=`echo "$mtd_info" | grep mtd.size | grep "($2)"`                
-	if [ ! -z "$mtdsize" ];then
-		echo "$1 size is ($2)" 
-		mtdsizeB=`echo "$mtdsize" |cut -d " " -f 3`
-		echo mtd_debug erase $1 0 $mtdsizeB
-		mtd_debug erase $1 0 $mtdsizeB
-		echo mtd_debug write $1 0 $filesize $3
-		mtd_debug write $1 0 $filesize $3
-		if [ "$PLATFORM" == "HDZGOGGLE2" ] && [ "$3" == "$VAbin" ] ;then
-		  # write secondary VA firmware for goggle 2
-		  echo mtd_debug write $1 8388608 $filesize $3		  
-		  mtd_debug write $1 8388608 $filesize $3
-		fi		
-		if [ $? == 0 ]; then
-			beep_success
-			if [ "$3" == "$VAbin" ]; then
-				VAwrites=$((VAwrites + 1))
-			fi
-			if [ "$3" == "$RXbin" ]; then
-				RXwrites=$((RXwrites + 1))
-			fi
-		fi 
-	else
-		echo "$1 size is NOT ($2) !" 
-		beep_failure
+	mtdsize=`echo "$mtd_info" | grep mtd.size | grep "($2)"`
+	if [ -z "$mtdsize" ]; then
+		echo "$1 size is NOT ($2) !"
+		return 1
+	fi
+	mtdsizeB=`echo "$mtdsize" | cut -d " " -f 3`
+	echo mtd_debug erase $1 0 $mtdsizeB
+	mtd_debug erase $1 0 $mtdsizeB
+
+	write_part $1 0 $3 || return 1
+	if [ "$PLATFORM" == "HDZGOGGLE2" ] && [ "$3" == "$VAbin" ]; then
+		# write secondary VA firmware for goggle 2
+		write_part $1 8388608 $3 || return 1
+	fi
+}
+
+# eg: check_mtd_write /dev/mtdX required-size bin-file
+function check_mtd_write()
+{
+	if ! write_chip $1 $2 $3; then
+		echo "$1 failed, trying again"
+		sleep 1
+		if ! write_chip $1 $2 $3; then
+			echo "$1 failed again"
+			beep_failure
+			return 1
+		fi
+	fi
+
+	beep_success
+	if [ "$3" == "$VAbin" ]; then
+		VAwrites=$((VAwrites + 1))
+	fi
+	if [ "$3" == "$RXbin" ]; then
+		RXwrites=$((RXwrites + 1))
 	fi
 }
 
 echo "<<<<-------------------------------------------------------------------->>>>"
 
-if [ -e $VAbin ] | [ -e $RXbin ]; then 
+if [ -e $VAbin ] || [ -e $RXbin ]; then
+	( : > $LOG ) 2>/dev/null && exec > $LOG 2>&1
 	gpio_export
  	beep 1
 fi
@@ -183,3 +242,4 @@ else
 fi
 
 echo "<<<<-------------------------------------------------------------------->>>>"
+sync
