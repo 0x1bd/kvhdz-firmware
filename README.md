@@ -7,7 +7,7 @@ https://github.com/user-attachments/assets/2fcc1c2e-ac1f-4b81-8dd3-6e4c7f466465
 
 Only tested on a normal BoxPro. Never tried it on a BoxPro+, and there is no menu for Wi-Fi.
 
-**Goggle 1 and 2 support is experimental.** It builds and runs in the emulator, but nobody has tested it on real goggles yet.
+**Goggle 1 and 2 support is experimental.** The Goggle 1 files have never been tested on real goggles.
 Their files have `EXPERIMENTAL` in the name.
 
 **[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)** and see [how to install it](#install).
