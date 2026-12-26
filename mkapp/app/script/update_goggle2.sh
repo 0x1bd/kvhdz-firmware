@@ -139,6 +139,25 @@ function check_mtd_write()
 		beep_failure
 	fi
 }
+
+function file_md5()
+{
+	( md5sum "$1" || /mnt/app/services/busybox/busybox md5sum "$1" ) 2>/dev/null | cut -d " " -f 1
+}
+
+# official firmware files have no checksums, those are only checked for missing files
+function check_files()
+{
+	[ -e ${TMP_DIR}/md5sums ] || return 0
+	for f in ${TMP_DIR}/*.bin ${TMP_DIR}/*.tar; do
+		want=`grep " ${f##*/}$" ${TMP_DIR}/md5sums | cut -d " " -f 1`
+		if [ -z "$want" ] || [ "$want" != "`file_md5 $f`" ]; then
+			echo "${f##*/} is damaged"
+			return 1
+		fi
+	done
+}
+
 function untar_file()
 {
 	FILE_TARGET="$1"
@@ -151,9 +170,18 @@ function untar_file()
 		mkdir ${TMP_DIR}
 	fi
 
-	tar xf ${FILE_TARGET} -C ${TMP_DIR} 2>&1 > /dev/null
+	tar xf "${FILE_TARGET}" -C ${TMP_DIR} > /dev/null || return 1
+	check_files || return 1
 	mv ${WILDCARD_RX_BIN} ${TMP_RX_BIN}
 	mv ${WILDCARD_VA_BIN} ${TMP_VA_BIN}
+	mv ${TMP_DIR}/hdzgoggle_app_ota*.tar ${TMP_DIR}/hdzgoggle_app_ota.tar
+
+	# everything must be there and readable before any flash is erased
+	[ -s ${TMP_RX_BIN} ] && [ -s ${TMP_VA_BIN} ] && \
+		tar tf ${TMP_DIR}/hdzgoggle_app_ota.tar > /dev/null || return 1
+
+	want=`tar xf ${TMP_DIR}/hdzgoggle_app_ota.tar app.fex.md5 -O`
+	[ -n "$want" ] && [ "$want" == "`tar xf ${TMP_DIR}/hdzgoggle_app_ota.tar app.fex -O | md5sum | cut -d " " -f 1`" ]
 }
  
 
@@ -190,7 +218,7 @@ function update_fpga()
 if [ -z "$HDZ_BIN" ]; then
 	if [ `ls ${WILDCARD_HDZ_BIN} | grep bin | wc -l` -eq 1 ]
 	then
-		HDZ_BIN="${WILDCARD_HDZ_BIN}"
+		HDZ_BIN=`ls ${WILDCARD_HDZ_BIN}`
 	fi
 fi
 
@@ -198,8 +226,11 @@ if [ ! -z "$HDZ_BIN" ]; then
 	echo "Flashing $HDZ_BIN"
 	echo "0" > /tmp/progress_goggle
 	echo "0"
-	untar_file "$HDZ_BIN"
-	mv ${TMP_DIR}/hdzgoggle_app_ota*.tar ${TMP_DIR}/hdzgoggle_app_ota.tar
+	if ! untar_file "$HDZ_BIN"; then
+		echo "firmware file is damaged or not for this goggle, nothing flashed"
+		echo "bad file"
+		exit 1
+	fi
 	cp -f /mnt/app/setting.ini /mnt/UDISK/
 	#disable it66021
 	i2cset -y 3 0x49 0x10 0xff

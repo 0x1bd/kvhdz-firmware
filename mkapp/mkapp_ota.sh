@@ -89,23 +89,8 @@ fi
 echo -e "\npacking ota:"
 rm $ROOT_DIR/out/${PLATFORM_APP}-* || true
 
-if [ $PLATFORM == "HDZGOGGLE" ]; then
-    tar cvf $ROOT_DIR/out/${PLATFORM_APP}-${OTA_VERSION}.bin \
-        hdzgoggle_app_ota-${APP_VERSION}.tar \
-        HDZGOGGLE_RX-${HAL_RX_VER}.bin \
-        HDZGOGGLE_VA-${HAL_VA_VER}.bin
-elif [ $PLATFORM == "HDZBOXPRO" ]; then
-    md5sum hdzgoggle_app_ota-${APP_VERSION}.tar HDZBOXPRO_RX-${HAL_RX_VER}.bin HDZBOXPRO_VA-${HAL_VA_VER}.bin > md5sums
-    tar cvf $ROOT_DIR/out/${PLATFORM_APP}-${OTA_VERSION}.bin \
-        md5sums \
-        hdzgoggle_app_ota-${APP_VERSION}.tar \
-        HDZBOXPRO_RX-${HAL_RX_VER}.bin \
-        HDZBOXPRO_VA-${HAL_VA_VER}.bin
-elif [ $PLATFORM == "HDZGOGGLE2" ]; then
-    tar cvf $ROOT_DIR/out/${PLATFORM_APP}-${OTA_VERSION}.bin \
-        hdzgoggle_app_ota-${APP_VERSION}.tar \
-        HDZGOGGLE_RX-${HAL_RX_VER}.bin \
-        HDZGOGGLE_VA-${HAL_VA_VER}.bin
-fi
+FILES="hdzgoggle_app_ota-${APP_VERSION}.tar $(ls HDZ*_RX-${HAL_RX_VER}.bin HDZ*_VA-${HAL_VA_VER}.bin)"
+md5sum $FILES > md5sums
+tar cvf $ROOT_DIR/out/${PLATFORM_APP}-${OTA_VERSION}.bin md5sums $FILES
 
 echo -e "\ngenerated out/${PLATFORM_APP}-${OTA_VERSION}.bin"

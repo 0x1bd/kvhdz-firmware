@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks that a BoxPro firmware file is complete
+# Checks that a firmware file is complete
 set -euo pipefail
 
 file=$(realpath "$1")
@@ -8,8 +8,8 @@ trap 'rm -rf "$dir"' EXIT
 cd "$dir"
 
 tar xf "$file"
-[ -s HDZBOXPRO_RX-*.bin ]
-[ -s HDZBOXPRO_VA-*.bin ]
+[ -s HDZ*_RX-*.bin ]
+[ -s HDZ*_VA-*.bin ]
 [ "$(wc -l < md5sums)" = 3 ]
 md5sum -c --quiet md5sums
 tar xf hdzgoggle_app_ota-*.tar
