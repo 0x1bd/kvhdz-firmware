@@ -367,6 +367,17 @@ static void dvr_update_record_conf() {
     sync();
 }
 
+// The recorder deletes this file once the video is closed
+static void stop_recorder() {
+    const bool has_file = access(NOW_RECORDING_FILE, F_OK) == 0;
+    system_script(REC_STOP);
+    for (int i = 0; i < 100; i++) { // 2 seconds at most
+        if (has_file && access(NOW_RECORDING_FILE, F_OK) != 0)
+            break;
+        usleep(20 * 1000);
+    }
+}
+
 // the red dot is enough if it's there
 static void tell_recording(const char *text) {
     if (!g_setting.osd.is_visible || !g_setting.osd.element[OSD_GOGGLE_SD_REC].show)
@@ -420,8 +431,7 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
         if (dvr_is_recording) {
             dvr_is_recording = false;
             tell_recording("Recording stopped");
-            system_script(REC_STOP);
-            sleep(2); // wait for record process
+            stop_recorder();
         }
     }
 
