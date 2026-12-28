@@ -52,20 +52,23 @@ static float item_width(const hud_item_t *item) {
 
 static void draw_hud_item(const hud_item_t *item, float x, float base, float s) {
     const float high = CAPITAL * s;
+    // the empty part has the color too, or a weak signal would hardly show it
+    const bool colored = (item->color & 0xFF) != (item->color >> 16 & 0xFF);
+    const uint32_t empty = colored ? item->color >> 1 & 0x7F7F7F : DRAW_GRAY;
     if (item->kind == HUD_SIGNAL || item->kind == HUD_ANTENNAS) {
         const bool rising = item->kind == HUD_SIGNAL;
         for (int i = 0; i < (rising ? SIGNAL : item->bars); i++) {
             const float mid = x + (i * BAR_STEP + BAR_W / 2.f) * s;
             const float full = rising ? high * (i + 1) / SIGNAL : high;
             const float filled = rising ? (item->level[0] > i ? full : 0) : high * LV_CLAMP(0, item->level[i], 5) / 5;
-            draw_bar(mid, base - full, base, BAR_W * s, DRAW_GRAY);
+            draw_bar(mid, base - full, base, BAR_W * s, empty);
             draw_bar(mid, base - filled, base, BAR_W * s, item->color);
         }
         return;
     }
     if (item->kind == HUD_METER) {
         const int w = lroundf(METER * s), h = lroundf(16 * s), left = lroundf(x), top = lroundf(base - (high + h) / 2);
-        draw_box(left, top, w, h, DRAW_GRAY);
+        draw_box(left, top, w, h, empty);
         draw_box(left, top, w * item->level[0] / 100, h, item->color);
         return;
     }

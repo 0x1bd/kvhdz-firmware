@@ -79,6 +79,15 @@ static int signal_level(void) {
     return shown;
 }
 
+static uint32_t signal_color(int percent) {
+    static const uint32_t colors[] = {DRAW_WHITE, 0xFF8000, ALERT};
+    static int weak = 0;
+    const int now = percent <= 20 ? 2 : percent <= 40 ? 1 : 0;
+    const int before = percent <= 30 ? 2 : percent <= 50 ? 1 : 0; // doesn't flicker between two colors
+    weak = LV_CLAMP(now, weak, before);
+    return colors[weak];
+}
+
 static void add_battery(hud_t *hud, bool visible, bool warn) {
     const bool per_cell = g_setting.power.osd_display_mode == SETTING_POWER_OSD_DISPLAY_MODE_CELL;
     const int mv = battery_get_millivolts(per_cell);
@@ -121,7 +130,7 @@ static void add_reception(hud_t *hud, bool hdzero, bool analog) {
             signal = signal_level();
         else if (hdzero && (rx_status[0].rx_valid || rx_status[1].rx_valid))
             signal = bar ? LV_MIN(link_quality, 8) * 100 / 8 : (LV_MIN(link_quality, 8) * 5 + 7) / 8;
-        hud_item_t *item = add(hud, OSD_GOGGLE_VLQ, bar ? HUD_METER : HUD_SIGNAL, DRAW_WHITE, "%s", "");
+        hud_item_t *item = add(hud, OSD_GOGGLE_VLQ, bar ? HUD_METER : HUD_SIGNAL, signal_color(bar ? signal : signal * 20), "%s", "");
         item->level[0] = signal;
         item->marked |= menu_is_at(&g_setting.osd.signal_bar);
     }
