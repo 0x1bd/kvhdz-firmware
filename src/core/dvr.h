@@ -26,6 +26,7 @@ void dvr_update_vi_conf(video_resolution_t fmt);
 void dvr_toggle();
 void dvr_stop();
 void dvr_star();
+bool dvr_has_room();
 
 #ifdef __cplusplus
 }

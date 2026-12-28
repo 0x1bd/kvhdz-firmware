@@ -150,13 +150,13 @@ bool video_file_mark(int seq) {
 }
 
 // Deletes the video and everything that belongs to it, like the preview
-bool video_file_delete(int seq) {
+static bool delete_with_label(const char *label) {
     char prefix[VIDEO_NAME_LEN + 1];
     char path[512];
     struct dirent **files;
     bool ok = true;
 
-    const int len = snprintf(prefix, sizeof(prefix), "%s.", video_file_get(seq)->label);
+    const int len = snprintf(prefix, sizeof(prefix), "%s.", label);
     const int count = scandir(MEDIA_FILES_DIR, &files, NULL, NULL);
     if (count < 0)
         return false;
@@ -171,7 +171,77 @@ bool video_file_delete(int seq) {
         free(files[i]);
     }
     free(files);
+    return ok;
+}
 
+bool video_file_delete(int seq) {
+    const bool ok = delete_with_label(video_file_get(seq)->label);
     walk_sdcard();
     return ok;
+}
+
+// Only names that the recorder gives, so marked and renamed videos are never found
+static bool is_own_name(const char *name, bool *is_date) {
+    const char *ext = strrchr(name, '.');
+    if (!ext || (strcmp(ext + 1, REC_packTS) != 0 && strcmp(ext + 1, REC_packMP4) != 0))
+        return false;
+
+    const int len = ext - name, prefix = strlen(REC_packPREFIX);
+    *is_date = len == 15 && strspn(name, "0123456789") == 8 && name[8] == '-' && strspn(name + 9, "0123456789") == 6;
+    return *is_date || (strncmp(name, REC_packPREFIX, prefix) == 0 && len >= prefix + REC_packIndexLEN && strspn(name + prefix, "0123456789") == len - prefix);
+}
+
+static bool is_being_recorded(const char *path) {
+    char current[512] = "";
+    FILE *f = fopen(NOW_RECORDING_FILE, "r");
+    if (f) {
+        fgets(current, sizeof(current), f);
+        fclose(f);
+    }
+    return strcmp(path, current) == 0;
+}
+
+// The clock can be wrong, so the names decide what is old
+static bool is_older(const char *a, bool a_date, const char *b, bool b_date, bool dates_are_newer) {
+    if (a_date != b_date)
+        return a_date != dates_are_newer;
+    if (strlen(a) != strlen(b) && !a_date)
+        return strlen(a) < strlen(b);
+    return strcmp(a, b) < 0;
+}
+
+// Never deletes the newest one, it could be the one that is being recorded
+bool video_file_delete_oldest(bool dates_are_newer) {
+    char oldest[VIDEO_NAME_LEN] = "", path[512];
+    bool oldest_date = false;
+
+    DIR *dir = opendir(MEDIA_FILES_DIR);
+    if (!dir)
+        return false;
+    for (struct dirent *file; (file = readdir(dir));) {
+        bool date;
+        if (!is_own_name(file->d_name, &date))
+            continue;
+        snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, file->d_name);
+        if (dvr_has_stars(path) || is_being_recorded(path))
+            continue;
+        if (!oldest[0] || is_older(file->d_name, date, oldest, oldest_date, dates_are_newer)) {
+            snprintf(oldest, sizeof(oldest), "%s", file->d_name);
+            oldest_date = date;
+        }
+    }
+    bool is_newest = true;
+    rewinddir(dir);
+    for (struct dirent *file; (file = readdir(dir));) {
+        bool date;
+        if (is_own_name(file->d_name, &date) && is_older(oldest, oldest_date, file->d_name, date, dates_are_newer))
+            is_newest = false;
+    }
+    closedir(dir);
+    if (!oldest[0] || is_newest)
+        return false;
+
+    LOGI("the card is full, deleting %s", oldest);
+    *strrchr(oldest, '.') = 0;
+    return delete_with_label(oldest);
 }

@@ -211,6 +211,7 @@ static const menu_item_t recording[] = {
     {CHOICE("Quality", record.bitrate_scale, "record", "bitrate_scale", "Normal", "1/2", "1/4")},
     {CHOICE("File type", record.format_ts, "record", "format_ts", "MP4", "TS"), .saved = save_format},
     {CHOICE("File names", record.naming, "record", "naming", "Numbers", "Date"), .shown = has_clock_battery},
+    {CHOICE("When full", record.replace_oldest, "record", "replace_oldest", "Stop", "Replace oldest")},
 };
 
 static const menu_item_t sd_card[] = {

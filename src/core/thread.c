@@ -73,7 +73,7 @@ static void detect_sdcard(void) {
                 sdcard_init_scan = true;
             }
 
-            if (record_pending && g_sdcard_ready && !sdcard_is_full()) {
+            if (record_pending && g_sdcard_ready && dvr_has_room()) {
                 dvr_cmd(DVR_START);
             }
 
@@ -189,7 +189,7 @@ static void check_source_signal(int vtmg_change) {
                 cnt = 0;
                 LOGI("Signal accquired");
                 sdcard_update_free_size();
-                if (!sdcard_is_full()) {
+                if (dvr_has_room()) {
                     dvr_cmd(DVR_START);
                 }
             }

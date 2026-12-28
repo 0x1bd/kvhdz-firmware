@@ -15,18 +15,42 @@
 #include "core/msp_displayport.h"
 #include "core/osd.h"
 #include "core/settings.h"
+#include "core/video_files.h"
 #include "driver/hardware.h"
 #include "lang/language.h"
 #include "record/record_definitions.h"
 #include "ui/page_common.h"
 #include "util/sdcard.h"
 #include "util/system.h"
+#include "util/time.h"
 
 bool dvr_is_recording = false;
 bool record_pending = false;
 
 static volatile bool is_stopping = false;
 static pthread_mutex_t dvr_mutex;
+
+#define ROOM_LOW  300 // MB
+#define ROOM_WANT 1000
+
+static void make_room() {
+    static uint32_t last_try = 0;
+    if (!g_setting.record.replace_oldest)
+        return;
+    sdcard_update_free_size();
+    if (sdcard_free_size() >= ROOM_LOW || (last_try && time_ms() - last_try < 2000))
+        return;
+    last_try = time_ms();
+    while (sdcard_free_size() < ROOM_WANT && video_file_delete_oldest(g_setting.record.naming == SETTING_NAMING_DATE))
+        sdcard_update_free_size();
+}
+
+bool dvr_has_room() {
+    pthread_mutex_lock(&dvr_mutex);
+    make_room();
+    pthread_mutex_unlock(&dvr_mutex);
+    return !sdcard_is_full();
+}
 
 // The recorder keeps its pid file locked while it runs
 static bool recorder_is_running() {
@@ -64,6 +88,8 @@ void dvr_update_status() {
             record_pending = false;
             osd_message(true, "%s", _lang(ret == 5 ? "SD card full" : "Recording failed"));
             sleep(2);                         // wait for record process
+        } else {
+            make_room();
         }
     }
     pthread_mutex_unlock(&dvr_mutex);
@@ -411,6 +437,8 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
     pthread_mutex_lock(&dvr_mutex);
 
     if (start_rec) {
+        if (!dvr_is_recording)
+            make_room();
         if (!dvr_is_recording && sdcard_is_full()) {
             osd_message(true, "%s", _lang("SD card full"));
         } else if (!dvr_is_recording) {

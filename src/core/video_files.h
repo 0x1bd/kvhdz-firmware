@@ -33,6 +33,7 @@ int walk_sdcard();
 media_file_node_t *video_file_get(int seq); // newest first
 bool video_file_mark(int seq);
 bool video_file_delete(int seq);
+bool video_file_delete_oldest(bool dates_are_newer);
 
 int get_videofile_cnt();
 bool videofiles_none_found();
