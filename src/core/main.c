@@ -49,7 +49,6 @@ SDL_mutex *global_sdl_mutex;
 #include "ui/menu_view.h"
 #include "ui/page_common.h"
 #include "ui/ui_porting.h"
-#include "ui/ui_style.h"
 #include "ui/menu_screen.h"
 #include "util/sdcard.h"
 
@@ -96,7 +95,6 @@ static void device_init(void) {
 
 void lvgl_init() {
     lv_init();
-    style_init();
     lvgl_init_porting();
     lv_disp_t *dispp = lv_disp_get_default();
     lv_theme_t *theme = lv_theme_default_init(dispp, lv_color_make(0xff, 0xff, 0xff), lv_palette_main(LV_PALETTE_RED),

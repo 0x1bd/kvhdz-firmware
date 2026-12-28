@@ -97,9 +97,6 @@ elseif(HDZ_GOGGLE2)
 	file(GLOB SRC_FILES_IMAGE  "src/image/goggle2/*.c" "src/image/goggle2/*.h")
 endif()
 
-# the old menu
-list(FILTER SRC_FILES_UI EXCLUDE REGEX "/ui/(page_.*|ui_(image_setting|keyboard|main_menu|osd_element_pos|player|statusbar))\\.c$")
-
 set(SRC_FILES
 	${SRC_FILES_CORE}
 	${SRC_FILES_DRIVER}

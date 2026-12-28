@@ -42,7 +42,6 @@
 #include "ui/menu_draw.h"
 #include "ui/menu_lv_font.h"
 #include "ui/menu_tuner.h"
-#include "ui/ui_style.h"
 #include "ui/ui_porting.h"
 
 extern const lv_font_t conthrax_26;
@@ -69,7 +68,7 @@ static char clock_date[32] = {"2023/08/10"},
             clock_format[8] = {"PM"};
 static int clock_format_offsets[OSD_RESOURCE_TOTAL];
 
-extern lv_style_t style_osd;
+static lv_style_t style_osd;
 extern pthread_mutex_t lvgl_mutex;
 extern int gif_cnt;
 
@@ -469,6 +468,11 @@ static void fc_osd_init(uint8_t fhd, uint16_t OFFSET_X, uint16_t OFFSET_Y) {
 }
 
 static void create_osd_scr(void) {
+    lv_style_init(&style_osd);
+    lv_style_set_bg_color(&style_osd, lv_color_hex(0x7f7f7f));
+    lv_style_set_border_width(&style_osd, 0);
+    lv_style_set_radius(&style_osd, 0);
+
     scr_main = lv_scr_act();
     for (uint8_t i = 0; i < 2; i++) {
         scr_osd[i] = lv_obj_create(scr_main);
