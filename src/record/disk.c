@@ -283,9 +283,11 @@ int disk_countMovies(char* sPath, char* sPrefix, char* sExts[], int nExts, int n
             continue;
         }
         if( S_ISREG(myStat.st_mode) ) {
-            memset(sTemp, 0, sizeof(sTemp));
-            memcpy(sTemp, dirp->d_name+nPrefix, nIndexLen);
-            nIndex = atoi(sTemp);
+            // more digits than usual after number 9999
+            if( strspn(dirp->d_name+nPrefix, "0123456789") > 6 ) {
+                continue;
+            }
+            nIndex = atoi(dirp->d_name+nPrefix);
             nCount++;
             if( nIndex > nIndexMax ) {
                 nIndexMax = nIndex;

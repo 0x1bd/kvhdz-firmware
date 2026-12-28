@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <log/log.h>
@@ -50,11 +51,41 @@ static bool dvr_has_stars(const char *filename) {
     return fs_file_exists(star_file);
 }
 
+#ifndef CARD_ID_FILE
+#define CARD_ID_FILE "/sys/block/mmcblk0/device/cid"
+#endif
+
+static char listed_card[64];
+
+static void read_card_id(char *id, int len) {
+    id[0] = 0;
+    FILE *f = fopen(CARD_ID_FILE, "r");
+    if (f) {
+        fgets(id, len, f);
+        fclose(f);
+    }
+}
+
+// Another card can have a video with the same name
+static bool is_listed_card(void) {
+    char id[sizeof(listed_card)];
+    read_card_id(id, sizeof(id));
+    return strcmp(id, listed_card) == 0;
+}
+
+static long changed_at(const char *filename) {
+    char path[512];
+    struct stat st;
+    snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, filename);
+    return stat(path, &st) == 0 ? st.st_mtime : 0;
+}
+
 int walk_sdcard() {
     char fname[512];
 
     media_db.count = 0;
     media_db.cur_sel = 0;
+    read_card_id(listed_card, sizeof(listed_card));
 
     struct dirent **namelist;
     int count = scandir(MEDIA_FILES_DIR, &namelist, NULL, hot_alphasort);
@@ -145,6 +176,10 @@ bool video_file_mark(int seq) {
         // file already marked hot
         return false;
     }
+    if (!is_listed_card()) {
+        walk_sdcard();
+        return false;
+    }
 
     char from[512], to[512];
     char label[VIDEO_NAME_LEN + 16];
@@ -205,7 +240,7 @@ static bool delete_with_extras(const char *filename) {
 }
 
 bool video_file_delete(int seq) {
-    const bool ok = delete_with_extras(video_file_get(seq)->filename);
+    const bool ok = is_listed_card() && delete_with_extras(video_file_get(seq)->filename);
     walk_sdcard();
     return ok;
 }
@@ -231,10 +266,16 @@ static bool is_being_recorded(const char *path) {
     return strcmp(path, current) == 0;
 }
 
-// The clock can be wrong, so the names decide what is old
+#define CLOCK_WAS_SET 1704067200 // 2024, the clock starts in 2023 without a battery
+
+// The clock can be wrong, so the names decide what is old if they can be compared
 static bool is_older(const char *a, bool a_date, const char *b, bool b_date, bool dates_are_newer) {
-    if (a_date != b_date)
+    if (a_date != b_date) {
+        const long a_time = changed_at(a), b_time = changed_at(b);
+        if (a_time > CLOCK_WAS_SET && b_time > CLOCK_WAS_SET && a_time != b_time)
+            return a_time < b_time;
         return a_date != dates_are_newer;
+    }
     const int a_len = strrchr(a, '.') - a, b_len = strrchr(b, '.') - b; // .mp4 is longer than .ts
     if (a_len != b_len)
         return a_len < b_len;
@@ -243,8 +284,7 @@ static bool is_older(const char *a, bool a_date, const char *b, bool b_date, boo
 
 // Never deletes the newest one, it could be the one that is being recorded
 bool video_file_delete_oldest(bool dates_are_newer) {
-    char oldest[VIDEO_NAME_LEN] = "", path[512];
-    bool oldest_date = false;
+    char oldest[2][VIDEO_NAME_LEN] = {"", ""}, path[512]; // numbers, dates
 
     DIR *dir = opendir(MEDIA_FILES_DIR);
     if (!dir)
@@ -256,22 +296,22 @@ bool video_file_delete_oldest(bool dates_are_newer) {
         snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, file->d_name);
         if (dvr_has_stars(path) || is_being_recorded(path))
             continue;
-        if (!oldest[0] || is_older(file->d_name, date, oldest, oldest_date, dates_are_newer)) {
-            snprintf(oldest, sizeof(oldest), "%s", file->d_name);
-            oldest_date = date;
-        }
+        if (!oldest[date][0] || is_older(file->d_name, date, oldest[date], date, dates_are_newer))
+            snprintf(oldest[date], sizeof(oldest[date]), "%s", file->d_name);
     }
+    const bool pick = !oldest[0][0] || (oldest[1][0] && is_older(oldest[1], true, oldest[0], false, dates_are_newer));
+    const char *name = oldest[pick];
     bool is_newest = true;
     rewinddir(dir);
     for (struct dirent *file; (file = readdir(dir));) {
         bool date;
-        if (is_own_name(file->d_name, &date) && is_older(oldest, oldest_date, file->d_name, date, dates_are_newer))
+        if (is_own_name(file->d_name, &date) && is_older(name, pick, file->d_name, date, dates_are_newer))
             is_newest = false;
     }
     closedir(dir);
-    if (!oldest[0] || is_newest)
+    if (!name[0] || is_newest)
         return false;
 
-    LOGI("the card is full, deleting %s", oldest);
-    return delete_with_extras(oldest);
+    LOGI("the card is full, deleting %s", name);
+    return delete_with_extras(name);
 }

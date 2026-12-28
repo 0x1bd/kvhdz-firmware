@@ -182,7 +182,10 @@ void text_position(char *buf, int len, int value) {
 }
 
 void text_alarm_angle(char *buf, int len, int value) {
-    snprintf(buf, len, "%d", g_setting.ht.alarm_angle);
+    if (g_setting.ht.alarm_angle > 180)
+        snprintf(buf, len, "Not set");
+    else
+        snprintf(buf, len, "%d", g_setting.ht.alarm_angle);
 }
 
 #define ROW(axis) (*(g_setting.osd.embedded_mode == EMBEDDED_16x9 ? &g_setting.osd.row.mode_16_9.axis : &g_setting.osd.row.mode_4_3.axis))

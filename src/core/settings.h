@@ -131,7 +131,7 @@ typedef struct {
     int32_t gyr_y;
     int32_t gyr_z;
     setting_ht_alarm_state_t alarm_state;
-    int alarm_angle;
+    int alarm_angle; // above 180 = not set yet
     uint16_t alarm_delay;
     setting_ht_alarm_pattern_t alarm_pattern;
     bool alarm_on_arm;

@@ -33,7 +33,7 @@ static int battery_detect_type() {
     const int mv = read_stable_voltage();
     cells_known = mv >= MIN_VALID_MV;
     // Fewest cells that can hold this voltage
-    int cells = (mv + CELL_FULL_MV - 1) / CELL_FULL_MV;
+    int cells = (mv + g_setting.power.calibration_offset + CELL_FULL_MV - 1) / CELL_FULL_MV;
     if (cells < CELL_MIN_COUNT)
         return CELL_MIN_COUNT;
     if (cells > CELL_MAX_COUNT)

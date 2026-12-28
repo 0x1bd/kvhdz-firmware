@@ -132,7 +132,7 @@ repair_codes_t sdcard_repair() {
             while (!sdcard_mounted() && ++timeout_interval < 10) {
                 sleep(1);
             }
-            if (timeout_interval > 10) {
+            if (!sdcard_mounted()) {
                 status = RPC_ERR_FAILED_TO_REMOUNT_CARD;
             } else {
                 FILE *results = fopen(results_file, "r");
@@ -147,6 +147,8 @@ repair_codes_t sdcard_repair() {
                             status = RPC_ERR_PROCESS_DID_NOT_START;
                         } else if (exit_code == 1) {
                             status = RPC_SUCCESS_CARD_FIXED;
+                        } else if (exit_code != 0) {
+                            status = RPC_ERR_CHECK_FAILED;
                         } else {
                             status = RPC_SUCCESS_NO_CHANGES;
                         }
