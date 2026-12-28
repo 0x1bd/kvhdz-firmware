@@ -227,6 +227,8 @@ void reset_row(void) {
     save_row();
     g_setting.osd.signal_bar = g_setting_defaults.osd.signal_bar;
     ini_putl("osd", "signal_bar", g_setting.osd.signal_bar, SETTING_INI);
+    g_setting.osd.signal_colors = g_setting_defaults.osd.signal_colors;
+    ini_putl("osd", "signal_colors", g_setting.osd.signal_colors, SETTING_INI);
     g_setting.osd.size = g_setting_defaults.osd.size;
     ini_putl("osd", "size", g_setting.osd.size, SETTING_INI);
 }

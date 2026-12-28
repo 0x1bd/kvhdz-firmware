@@ -271,6 +271,7 @@ static const menu_item_t info[] = {
     {SHOWN("Low battery", BATTERY_LOW, "battery_low")},
     {SHOWN("Goggle temp", VRX_TEMP, "vrx_temp")},
     {CHOICE("Signal style", osd.signal_bar, "osd", "signal_bar", "Steps", "Bar")},
+    {SWITCH("Signal colors", osd.signal_colors, "osd", "signal_colors")},
     {CHOICE("Size", osd.size, "osd", "size", "Small", "Normal", "Large")},
     {.name = "Up, down", .type = MENU_NUMBER, .max = 666, .step = 2, .get = get_row_y, .set = set_row_y, .saved = save_row},
     {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},

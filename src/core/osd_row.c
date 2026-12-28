@@ -85,7 +85,7 @@ static uint32_t signal_color(int percent) {
     const int now = percent <= 20 ? 2 : percent <= 40 ? 1 : 0;
     const int before = percent <= 30 ? 2 : percent <= 50 ? 1 : 0; // doesn't flicker between two colors
     weak = LV_CLAMP(now, weak, before);
-    return colors[weak];
+    return g_setting.osd.signal_colors ? colors[weak] : DRAW_WHITE;
 }
 
 static void add_battery(hud_t *hud, bool visible, bool warn) {
@@ -123,16 +123,20 @@ static void add_recording(hud_t *hud) {
 }
 
 static void add_reception(hud_t *hud, bool hdzero, bool analog) {
-    if (wanted(OSD_GOGGLE_VLQ, hdzero || analog) || menu_is_at(&g_setting.osd.signal_bar)) {
+    const bool at_colors = menu_is_at(&g_setting.osd.signal_colors);
+    const bool at_signal = at_colors || menu_is_at(&g_setting.osd.signal_bar);
+    if (wanted(OSD_GOGGLE_VLQ, hdzero || analog) || at_signal) {
         const bool bar = g_setting.osd.signal_bar;
         int signal = 0;
         if (analog)
             signal = signal_level();
         else if (hdzero && (rx_status[0].rx_valid || rx_status[1].rx_valid))
             signal = bar ? LV_MIN(link_quality, 8) * 100 / 8 : (LV_MIN(link_quality, 8) * 5 + 7) / 8;
+        if (at_colors) // shows what a weak signal looks like
+            signal = bar ? 40 : 2;
         hud_item_t *item = add(hud, OSD_GOGGLE_VLQ, bar ? HUD_METER : HUD_SIGNAL, signal_color(bar ? signal : signal * 20), "%s", "");
         item->level[0] = signal;
-        item->marked |= menu_is_at(&g_setting.osd.signal_bar);
+        item->marked |= at_signal;
     }
 
     const bool at_antennas = menu_is_at(&g_setting.osd.element[OSD_GOGGLE_ANT0].show);
