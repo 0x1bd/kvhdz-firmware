@@ -170,19 +170,29 @@ bool video_file_mark(int seq) {
 }
 
 // Deletes the video and everything that belongs to it, like the preview
-static bool delete_with_label(const char *label) {
-    char prefix[VIDEO_NAME_LEN + 1];
-    char path[512];
+static bool delete_with_extras(const char *filename) {
+    char label[VIDEO_NAME_LEN], path[512];
     struct dirent **files;
     bool ok = true;
 
-    const int len = snprintf(prefix, sizeof(prefix), "%s.", label);
+    snprintf(label, sizeof(label), "%s", filename);
+    char *dot = strrchr(label, '.');
+    if (!dot)
+        return false;
+    dot[1] = 0;
+    const int len = strlen(label), name_len = strlen(filename);
+    *dot = 0;
+    const bool shared = label_is_used(label, filename);
+    *dot = '.';
+
     const int count = scandir(MEDIA_FILES_DIR, &files, NULL, NULL);
     if (count < 0)
         return false;
     for (int i = 0; i < count; i++) {
-        if (strncmp(files[i]->d_name, prefix, len) == 0) {
-            snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, files[i]->d_name);
+        const char *name = files[i]->d_name;
+        const bool own = strncmp(name, filename, name_len) == 0 && (!name[name_len] || name[name_len] == '.');
+        if (own || (!shared && strncmp(name, label, len) == 0)) {
+            snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, name);
             if (unlink(path) != 0) {
                 LOGE("can't delete %s", path);
                 ok = false;
@@ -195,7 +205,7 @@ static bool delete_with_label(const char *label) {
 }
 
 bool video_file_delete(int seq) {
-    const bool ok = delete_with_label(video_file_get(seq)->label);
+    const bool ok = delete_with_extras(video_file_get(seq)->filename);
     walk_sdcard();
     return ok;
 }
@@ -225,8 +235,9 @@ static bool is_being_recorded(const char *path) {
 static bool is_older(const char *a, bool a_date, const char *b, bool b_date, bool dates_are_newer) {
     if (a_date != b_date)
         return a_date != dates_are_newer;
-    if (strlen(a) != strlen(b) && !a_date)
-        return strlen(a) < strlen(b);
+    const int a_len = strrchr(a, '.') - a, b_len = strrchr(b, '.') - b; // .mp4 is longer than .ts
+    if (a_len != b_len)
+        return a_len < b_len;
     return strcmp(a, b) < 0;
 }
 
@@ -262,6 +273,5 @@ bool video_file_delete_oldest(bool dates_are_newer) {
         return false;
 
     LOGI("the card is full, deleting %s", oldest);
-    *strrchr(oldest, '.') = 0;
-    return delete_with_label(oldest);
+    return delete_with_extras(oldest);
 }
