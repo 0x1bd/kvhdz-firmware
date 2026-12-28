@@ -104,6 +104,7 @@ typedef struct {
     setting_record_audio_source_t audio_source;
     setting_record_naming_t naming;
     bool replace_oldest;
+    bool battery_log;
 } setting_record_t;
 
 typedef struct {

@@ -10,6 +10,7 @@
 #include <log/log.h>
 #include <minIni.h>
 
+#include "core/battery_log.h"
 #include "core/common.hh"
 #include "core/elrs.h"
 #include "core/firmware.h"
@@ -120,6 +121,15 @@ void text_videos(char *buf, int len, int value) {
         snprintf(buf, len, "%d", get_videofile_cnt());
     else
         snprintf(buf, len, "%s", videofiles_none_found() ? "None" : "");
+}
+
+void text_batteries(char *buf, int len, int value) {
+    int numbers[BATTERY_MOST_NUMBER + 1];
+    const int count = battery_log_numbers(numbers);
+    if (count)
+        snprintf(buf, len, "%d", numbers[count - 1] ? count : count - 1);
+    else
+        snprintf(buf, len, "None");
 }
 
 // The names are in the order of the lists in input_actions.c

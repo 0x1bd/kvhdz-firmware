@@ -56,6 +56,7 @@ typedef struct
     uint64_t    packSize;
     bool        enableAudio;
     FileNaming_t fileNaming;
+    int batteryLog; // BATTERY_LOG_...
 } RecordParams_t;
 
 typedef struct

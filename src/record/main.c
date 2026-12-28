@@ -13,6 +13,7 @@
 #include "disk.h"
 #include "ffpack.h"
 #include "gogglemsg.h"
+#include "battery_reader.h"
 #include "jpegenc.h"
 #include "log.h"
 #include "record.h"
@@ -264,6 +265,7 @@ void record_stop(RecordContext_t *recCtx) {
         ai2aenc_stop(recCtx->aa, !aoplay);
     }
 
+    battery_reader_stop();
     vi2venc_stop(recCtx->vv, !record_isGoing(recCtx->vvLive));
 
     pthread_mutex_lock(&recCtx->mutex);
@@ -451,6 +453,9 @@ int record_start(RecordContext_t *recCtx) {
         break;
     }
     ret = record_takePicture(recCtx, sFile);
+    const int log = recCtx->params.batteryLog;
+    if (log & BATTERY_LOG_ON)
+        battery_reader_start(recCtx->vv->viDev, log & BATTERY_LOG_PAL, log & BATTERY_LOG_NARROW);
 
     record_dumpViParams(&viParams);
     record_dumpVeParams(&veParams);

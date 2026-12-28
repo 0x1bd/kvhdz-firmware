@@ -287,6 +287,8 @@ static const menu_item_t osd[] = {
 };
 
 static const menu_item_t battery[] = {
+    {SWITCH("Battery log", record.battery_log, "record", "battery_log")},
+    {ACTION("Batteries", menu_open_batteries), .text = text_batteries},
     {CHOICE("Warning", power.warning_type, "power", "warning_type", "Beep", "Message", "Both")},
     {NUMBER("Warn below", power.voltage, "power", "voltage_mv", 2800, 4200, 10), .text = text_volt},
     {CHOICE("Cells", power.cell_count_mode, "power", "cell_count_mode", "Automatic", "Manual"), .saved = save_cells},

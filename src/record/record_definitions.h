@@ -8,6 +8,14 @@ extern "C" {
 
 #define LOCKFILE "/tmp/record.pid"
 #define NOW_RECORDING_FILE "/tmp/now_recording"
+// battery_log in the configuration file
+#define BATTERY_LOG_ON     1
+#define BATTERY_LOG_PAL    2
+#define BATTERY_LOG_NARROW 4 // 4:3
+
+// seconds, mAh, lowest volts, milliohms, volts at the start and at the end, landed
+#define BATTERY_USE_FILE   "/tmp/battery_use"
+#define BATTERY_USE_FORMAT "%.0f,%.1f,%.2f,%.1f,%.2f,%.2f,%d"
 #define LOCKMODE (S_IRUSR|S_IWUSR|S_IRGRP|S_IROTH)
 
 #define VI_HDZERO           1

@@ -33,6 +33,7 @@ void menu_work(const menu_work_t *work);
 bool menu_is_working(void);
 
 void menu_open_videos(void);
+void menu_open_batteries(void);
 void menu_play(const char *file);
 void menu_open_focus(void);
 

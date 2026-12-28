@@ -21,6 +21,7 @@ SDL_mutex *global_sdl_mutex;
 #include "bmi270/accel_gyro.h"
 #include "core/app_state.h"
 #include "core/battery.h"
+#include "core/battery_log.h"
 #include "core/common.hh"
 #include "core/elrs.h"
 #include "core/ht.h"
@@ -146,6 +147,7 @@ int main(int argc, char *argv[]) {
     lvgl_init();
     g_source_info.source = start_source();
     menu_init();
+    battery_log_init();
 #ifdef HDZBOXPRO
     splash_stop();
 #endif

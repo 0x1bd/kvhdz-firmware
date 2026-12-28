@@ -13,13 +13,13 @@
 #include "core/settings.h"
 #include "core/video_files.h"
 #include "ui/menu_draw.h"
+#include "ui/menu_rows.h"
 #include "ui/menu_spring.h"
 
 #define PIC_X     600
 #define PIC_Y     180
 #define PIC_W     640
 #define PIC_H     360
-#define ROW_H     74
 #define BASE_Y    412
 #define SETTLE_MS 120
 
@@ -152,21 +152,6 @@ static void video_name(const media_file_node_t *video, char *buf, int len) {
         snprintf(buf, len, "%s", s);
 }
 
-static void draw_rows(const spring_t *position, int count, float alpha, void (*name)(int i, char *buf, int len)) {
-    char text[64];
-    const int first = (int)position->p - 4;
-    for (int i = first; i < first + 10; i++) {
-        const float d = i - position->p, away = fminf(1, fabsf(d));
-        const float y = BASE_Y + d * ROW_H + (d > 0 ? away * 24 : -away * 22);
-        if (i < 0 || i >= count || d <= -4 || d >= 4) {
-            draw_text(0, 0, 40, 0, false, 0, "");
-            continue;
-        }
-        name(i, text, sizeof(text));
-        draw_text(80, y, draw_text_fit(text, 92 - away * 40, 490), away < .5f ? DRAW_WHITE : DRAW_LIGHT, false, alpha * LV_CLAMP(0, 2 * (4 - fabsf(d)), 1), "%s", text);
-    }
-}
-
 static void name_of_video(int i, char *buf, int len) {
     video_name(video_file_get(i), buf, len);
 }
@@ -199,9 +184,9 @@ static bool frame(float dt, bool repaint) {
     char name[VIDEO_NAME_LEN];
     load_picture(video);
     if (level == LIST)
-        draw_rows(&s_list, count, 1, name_of_video);
+        menu_rows_draw(&s_list, count, 1, name_of_video);
     else
-        draw_rows(&s_choice, level == ACTIONS ? ARRAY_SIZE(actions) : ARRAY_SIZE(answers), 1, name_of_choice);
+        menu_rows_draw(&s_choice, level == ACTIONS ? ARRAY_SIZE(actions) : ARRAY_SIZE(answers), 1, name_of_choice);
 
     draw_slot(16);
     if (shown_ok && !strcmp(shown_name, video->label))

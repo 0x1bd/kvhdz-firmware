@@ -1,5 +1,7 @@
 #include "ui/menu_tuner.h"
 
+#include <stdio.h>
+
 #include "ui/menu_draw.h"
 #include "ui/menu_hud.h"
 
@@ -30,6 +32,26 @@ void menu_tuner_draw(uint32_t *pixels, int channel, int freq, bool band_step) {
     draw_text(LEFT, NUM_Y, SIZE, DRAW_WHITE, false, 1, "%d", freq);
     draw_row(bands, band, band_step, BAND_Y);
     draw_row("12345678", number, !band_step, NUM_Y);
+    draw_to(pixels, 0, 0, MENU_TUNER_W, MENU_TUNER_H, 0);
+    menu_hud_outline(pixels, MENU_TUNER_W, MENU_TUNER_H);
+}
+
+void menu_tuner_draw_battery(uint32_t *pixels, int number, int used, int seconds) {
+    char text[16];
+
+    draw_slot(0);
+    if (number) {
+        const int x = LEFT + draw_text_width("Battery ", 52);
+        snprintf(text, sizeof(text), "%d", number);
+        draw_text(LEFT, BAND_Y, 52, DRAW_WHITE, false, 1, "Battery");
+        draw_text(x, BAND_Y, 52, DRAW_WHITE, false, 1, "%s?", text);
+        draw_box(x, BAND_Y + 6, draw_text_width(text, 52), 4, 0xFF2828);
+    } else {
+        draw_text(LEFT, BAND_Y, 52, DRAW_WHITE, false, 1, "Don't save");
+        draw_box(LEFT, BAND_Y + 6, draw_text_width("Don't save", 52), 4, 0xFF2828);
+    }
+    snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
+    draw_text(LEFT, NUM_Y, SIZE, DRAW_WHITE, false, 1, "%d mAh in %s", used, text);
     draw_to(pixels, 0, 0, MENU_TUNER_W, MENU_TUNER_H, 0);
     menu_hud_outline(pixels, MENU_TUNER_W, MENU_TUNER_H);
 }

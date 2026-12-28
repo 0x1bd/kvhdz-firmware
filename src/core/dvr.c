@@ -390,6 +390,12 @@ static void dvr_update_record_conf() {
     ini_putl("record", "audio", g_setting.record.audio, REC_CONF);
     dvr_select_audio_source(g_setting.record.audio_source);
     ini_putl("record", "naming", g_setting.record.naming, REC_CONF);
+    const bool is_analog = g_source_info.source == SOURCE_AV_IN || g_source_info.source == SOURCE_AV_MODULE;
+    int battery_log = 0;
+    if (g_setting.record.battery_log && is_analog)
+        battery_log = BATTERY_LOG_ON | (g_hw_stat.av_pal[g_hw_stat.is_av_in] ? BATTERY_LOG_PAL : 0) |
+                      (g_setting.source.analog_ratio == SETTING_SOURCES_ANALOG_RATIO_4_3 ? BATTERY_LOG_NARROW : 0);
+    ini_putl("record", "battery_log", battery_log, REC_CONF);
 
     sync();
 }

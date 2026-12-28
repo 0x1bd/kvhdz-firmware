@@ -28,6 +28,7 @@
 #include "osd.h"
 
 #include "core/app_state.h"
+#include "core/battery_log.h"
 #include "core/dvr.h"
 #include "core/fan_control.h"
 #include "core/elrs.h"
@@ -321,7 +322,7 @@ static void btn_click(void) // short press enter key
         pthread_mutex_lock(&lvgl_mutex);
         if (tune_state == 2) {
             tune_channel_confirm();
-        } else {
+        } else if (!battery_log_key(DIAL_KEY_CLICK)) {
             (*btn_click_callback)();
         }
         pthread_mutex_unlock(&lvgl_mutex);
@@ -424,9 +425,10 @@ static void roller_up(void) {
     }
 
     pthread_mutex_lock(&lvgl_mutex);
-    if (g_app_state == APP_STATE_VIDEO)
-        (*roller_callback)(DIAL_KEY_UP);
-    else if (g_app_state == APP_STATE_SLEEP)
+    if (g_app_state == APP_STATE_VIDEO) {
+        if (tune_state == 2 || !battery_log_key(DIAL_KEY_UP))
+            (*roller_callback)(DIAL_KEY_UP);
+    } else if (g_app_state == APP_STATE_SLEEP)
         wake_up();
     pthread_mutex_unlock(&lvgl_mutex);
 }
@@ -451,9 +453,10 @@ static void roller_down(void) {
     }
 
     pthread_mutex_lock(&lvgl_mutex);
-    if (g_app_state == APP_STATE_VIDEO)
-        (*roller_callback)(DIAL_KEY_DOWN);
-    else if (g_app_state == APP_STATE_SLEEP)
+    if (g_app_state == APP_STATE_VIDEO) {
+        if (tune_state == 2 || !battery_log_key(DIAL_KEY_DOWN))
+            (*roller_callback)(DIAL_KEY_DOWN);
+    } else if (g_app_state == APP_STATE_SLEEP)
         wake_up();
     pthread_mutex_unlock(&lvgl_mutex);
 }

@@ -16,7 +16,7 @@ void delete_videos(void);
 void repair_card(void);
 void format_card(void);
 void save_logging(void);
-menu_text_t text_free, text_videos;
+menu_text_t text_free, text_videos, text_batteries;
 
 extern const char *const dial_names[], *const button_names[];
 int get_roller(void), get_left_click(void), get_left_press(void);

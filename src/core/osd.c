@@ -21,6 +21,7 @@
 
 #include "core/app_state.h"
 #include "core/battery.h"
+#include "core/battery_log.h"
 #include "core/common.hh"
 #include "core/dvr.h"
 #include "core/elrs.h"
@@ -319,8 +320,21 @@ static void osd_tuner_create(uint8_t fhd) {
     osd_tuner[fhd].box = box;
 }
 
-static void osd_tuner_draw(osd_tuner_t *t, const tune_analog_t *cur) {
-    menu_tuner_draw(osd_tuner_pixels, cur->channel, analog_channel_freq(cur->channel), cur->is_band_step);
+// The channel selection or the question after landing
+typedef struct {
+    enum { TUNER_HIDDEN,
+           TUNER_CHANNEL,
+           TUNER_BATTERY } kind;
+    int fhd;
+    tune_analog_t channel;
+    battery_question_t battery;
+} osd_tuner_content_t;
+
+static void osd_tuner_draw(osd_tuner_t *t, const osd_tuner_content_t *c) {
+    if (c->kind == TUNER_CHANNEL)
+        menu_tuner_draw(osd_tuner_pixels, c->channel.channel, analog_channel_freq(c->channel.channel), c->channel.is_band_step);
+    else
+        menu_tuner_draw_battery(osd_tuner_pixels, c->battery.number, c->battery.used, c->battery.seconds);
 #ifndef HDZBOXPRO
     ui_scale(osd_tuner_large_pixels, LARGE_W, osd_tuner_pixels, MENU_TUNER_W, MENU_TUNER_W, MENU_TUNER_H);
 #endif
@@ -328,29 +342,31 @@ static void osd_tuner_draw(osd_tuner_t *t, const tune_analog_t *cur) {
 }
 
 static void osd_tuner_update() {
-    static tune_analog_t last = {0};
-    static int last_fhd = -1; // -1 = hidden
-    tune_analog_t cur;
+    static osd_tuner_content_t last = {0};
+    osd_tuner_content_t cur;
 
-    if (!tune_analog_get(&cur)) {
-        if (last_fhd >= 0) {
-            lv_obj_add_flag(osd_tuner[0].box, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(osd_tuner[1].box, LV_OBJ_FLAG_HIDDEN);
-            last_fhd = -1;
-        }
-        return;
-    }
+    memset(&cur, 0, sizeof(cur));
+    if (tune_analog_get(&cur.channel))
+        cur.kind = TUNER_CHANNEL;
+    else if (battery_log_question(&cur.battery))
+        cur.kind = TUNER_BATTERY;
+    if (cur.kind)
+        cur.fhd = is_fhd;
 
     // only redraw on changes
-    if (last_fhd == is_fhd && last.channel == cur.channel && last.is_band_step == cur.is_band_step)
+    if (!memcmp(&last, &cur, sizeof(cur)))
         return;
+    last = cur;
 
+    if (!cur.kind) {
+        lv_obj_add_flag(osd_tuner[0].box, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(osd_tuner[1].box, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
     osd_tuner_t *t = &osd_tuner[is_fhd];
     osd_tuner_draw(t, &cur);
     lv_obj_add_flag(osd_tuner[!is_fhd].box, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(t->box, LV_OBJ_FLAG_HIDDEN);
-    last = cur;
-    last_fhd = is_fhd;
 }
 
 void osd_show(bool show) {
@@ -413,6 +429,7 @@ bool fhd_change() {
 #define FC_OSD_CHECK_PERIOD 200 // 25ms
 void osd_hdzero_update(void) {
     osd_message_update();
+    battery_log_update();
     osd_tuner_update();
 
     if (g_osd_update_cnt < FC_OSD_CHECK_PERIOD)

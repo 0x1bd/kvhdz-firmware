@@ -106,6 +106,7 @@ set(SRC_FILES
 	${SRC_FILES_BMI}
 	${SRC_FILES_UTIL}
 	${SRC_FILES_LANG}
+	src/record/battery_flight.c
 )
 
 if(EMULATOR_BUILD)
@@ -148,6 +149,8 @@ if(NOT EMULATOR_BUILD)
 	add_executable(record
 		${SRC_FILES_RECORD}
 	)
+	# lets the compiler work on several numbers at once
+	set_source_files_properties(src/record/osd_digits.c PROPERTIES COMPILE_FLAGS -ffast-math)
 	target_include_directories(record PRIVATE 
 		src/record
 
