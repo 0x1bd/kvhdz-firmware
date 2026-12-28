@@ -160,6 +160,15 @@ function write_chip()
 # eg: check_mtd_write /dev/mtdX required-size bin-file
 function check_mtd_write()
 {
+	# an interrupted copy leaves an empty or short file
+	smallest=4096
+	[ "$3" == "$VAbin" ] && smallest=1000000
+	if [ `ls -l $3 | awk '{print $5}'` -lt $smallest ]; then
+		echo "$3 is too small, $1 is not changed"
+		beep_failure
+		return 1
+	fi
+
 	if ! write_chip $1 $2 $3; then
 		echo "$1 failed, trying again"
 		sleep 1
