@@ -182,6 +182,7 @@ static const menu_item_t *current(void) {
 }
 
 static void load_items(void) {
+    const menu_item_t *edited = level == 2 ? current() : NULL;
     visible_count = 0;
     if (row) {
         const bool own_list = opened && opened->items;
@@ -194,6 +195,14 @@ static void load_items(void) {
             visible[visible_count++] = &back_item;
     }
     item = LV_CLAMP(0, item, LV_MAX(0, visible_count - 1));
+
+    // It can disappear while it's being changed, like when the card is pulled out
+    if (edited && current() != edited) {
+        level = 1;
+        for (int i = 0; i < visible_count; i++)
+            if (visible[i] == edited)
+                item = i, level = 2;
+    }
 }
 
 static float hump(float distance, float reach) {
