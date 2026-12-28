@@ -18,7 +18,7 @@ the Goggle 1 files have never been tested on real goggles. There is no menu for 
 - Small, transparent OSD that you can move and change while you see the video
 - Channel picker while flying: select the band, then the channel
 - Video player with previews. You can mark and delete recordings
-- Can replace the oldest videos when the SD card is full. Marked videos are kept
+- Can replace the oldest videos when the SD card is full
 - ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX (not on the normal BoxPro)
 - Faster start
 - Full batteries no longer get the wrong cell count
