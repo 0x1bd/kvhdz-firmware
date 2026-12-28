@@ -1235,122 +1235,75 @@ typedef union _EFUSE {
 
 EFUSE_T efuse0, efuse1;
 
-void DM6302_EFUSE1(uint8_t SEL6302) {
-    int i, j;
-    uint32_t r0, r1, rdat_sel;
-    int efuse_rdy = 1;
+static bool is_5g8_band(const RX_CAL_T *rx) {
+    return rx->freq_start >= 5000 && rx->freq_start < rx->freq_stop && rx->freq_stop <= 6000;
+}
 
+static bool efuse_read(uint8_t sel, int macro, int from, int count) {
+    EFUSE_T *efuse = sel == 1 ? &efuse0 : &efuse1;
+    uint32_t r0, r1;
+
+    for (int i = from; i < from + count; i++) {
+        int tries = 0;
+        SPI_Write(sel, 0x3, 0x7D0, (macro << 11) | (i << 4) | 0x1);
+        do {
+            if (tries++ == 100) {
+                LOGE("DM6302 %d: no answer for the calibration", sel);
+                return false;
+            }
+            SPI_Read(0x3, 0x7D4, &r0, &r1);
+        } while ((sel == 1 ? r0 : r1) & 1);
+        SPI_Read(0x3, 0x7D8, &r0, &r1);
+        efuse->dat[macro][i] = sel == 1 ? r0 : r1;
+    }
+    return true;
+}
+
+static bool efuse_read_all(uint8_t sel, bool *is_complete) {
+    EFUSE_T *efuse = sel == 1 ? &efuse0 : &efuse1;
+    bool has_rx1 = false, has_rx2 = false;
+
+    if (!efuse_read(sel, 0, 66, 2) || !efuse_read(sel, 1, 0, 12))
+        return false;
+    const int bands = efuse->macro.m0.band_num;
+    if (bands > EFUSE_NUM - 2) {
+        LOGE("DM6302 %d: %d calibration bands", sel, bands);
+        return false;
+    }
+    for (int i = 0; i < bands; i++) {
+        const MACRO2_T *band = &efuse->macro.m2[i];
+        if (!efuse_read(sel, i + 2, 0, 4) || !efuse_read(sel, i + 2, 64, 4))
+            return false;
+        if (is_5g8_band(&band->rx1)) {
+            if (!efuse_read(sel, i + 2, 4, 16))
+                return false;
+            has_rx1 = true;
+        }
+        if (is_5g8_band(&band->rx2)) {
+            if (!efuse_read(sel, i + 2, 68, 16))
+                return false;
+            has_rx2 = true;
+        }
+    }
+    *is_complete = has_rx1 && has_rx2;
+    LOGI("DM6302 %d: %d calibration bands, rx1 %d, rx2 %d", sel, bands, has_rx1, has_rx2);
+    return true;
+}
+
+// False when the factory calibration is missing, one side receives badly then.
+// Based on the fix from Ripples (LVTY-AI/hdzero-goggle, MIT)
+static bool DM6302_EFUSE1(uint8_t SEL6302) {
     EFUSE_T *efuse_sel = (SEL6302 == 1) ? (&efuse0) : (&efuse1);
+    bool is_complete = false;
 
-    memset((char *)efuse_sel, 0, sizeof(EFUSE_T));
+    memset(efuse_sel, 0, sizeof(EFUSE_T));
 
     // EFUSE_RST = 1;
     SPI_Write(SEL6302, 0x6, 0xFF0, 0x00000019);
     SPI_Write(SEL6302, 0x3, 0x0E0, 0x00000001);
-
-    LOGI("EFUSE1 %d, s1", SEL6302);
-
     SPI_Write(SEL6302, 0x6, 0xFF0, 0x00000018);
-    for (j = 66; j < 68 /*EFUSE_SIZE*/; j++) // read macro 0
-    {
-        // EFUSE_CFG = (0<<11) | (j<<4) | 0x1;
-        SPI_Write(SEL6302, 0x3, 0x7D0, (j << 4) | 0x1);
 
-        // while(EFUSE_RDY&1);
-        while (efuse_rdy) {
-            SPI_Read(0x3, 0x7D4, &r0, &r1);
-            rdat_sel = (SEL6302 == 1) ? r0 : r1;
-            efuse_rdy = rdat_sel & 1;
-        }
-        efuse_rdy = 1;
-
-        // efuse.data[0][j] = EFUSE_DAT;
-        SPI_Read(0x3, 0x7D8, &r0, &r1);
-        rdat_sel = (SEL6302 == 1) ? r0 : r1;
-        efuse_sel->dat[0][j] = rdat_sel & 0xFF;
-    }
-
-    LOGI("EFUSE1 %d, s2", SEL6302);
-
-    for (j = 0; j < 12 /*EFUSE_SIZE*/; j++) // read macro 1
-    {
-        // EFUSE_CFG = (1<<11) | (j<<4) | 0x1;
-        SPI_Write(SEL6302, 0x3, 0x7D0, (1 << 11) | (j << 4) | 0x1);
-
-        // while(EFUSE_RDY&1);
-        while (efuse_rdy) {
-            SPI_Read(0x3, 0x7D4, &r0, &r1);
-            rdat_sel = (SEL6302 == 1) ? r0 : r1;
-            efuse_rdy = rdat_sel & 1;
-        }
-        efuse_rdy = 1;
-
-        // efuse.data[1][j] = EFUSE_DAT;
-        SPI_Read(0x3, 0x7D8, &r0, &r1);
-        rdat_sel = (SEL6302 == 1) ? r0 : r1;
-        efuse_sel->dat[1][j] = rdat_sel & 0xFF;
-    }
-
-    LOGI("EFUSE1 %d, s3, %d", SEL6302, efuse_sel->macro.m0.band_num);
-
-    // for(i=2; i<efuse.macro.m0.band_num+2; i++) // read macro 2~11
-    // efuse_sel->macro.m0.band_num = (efuse_sel->macro.m0.band_num >> 8) | (efuse_sel->macro.m0.band_num << 8);
-    for (i = 2; i < efuse_sel->macro.m0.band_num + 2; i++) // read macro 2~11
-    {
-        for (j = 0; j < 20 /*EFUSE_SIZE*/; j++) {
-            // EFUSE_CFG = (i<<11) | (j<<4) | 0x1;
-            SPI_Write(SEL6302, 0x3, 0x7D0, (i << 11) | (j << 4) | 0x1);
-
-            // while(EFUSE_RDY&1);
-            while (efuse_rdy) {
-                SPI_Read(0x3, 0x7D4, &r0, &r1);
-                rdat_sel = (SEL6302 == 1) ? r0 : r1;
-                efuse_rdy = rdat_sel & 1;
-            }
-            efuse_rdy = 1;
-
-            // efuse.data[i][j] = EFUSE_DAT;
-            SPI_Read(0x3, 0x7D8, &r0, &r1);
-            rdat_sel = (SEL6302 == 1) ? r0 : r1;
-            efuse_sel->dat[i][j] = rdat_sel & 0xFF;
-
-            if (j == 3) {
-                // efuse_sel->macro.m2[i-2].rx1.freq_start = (efuse_sel->macro.m2[i-2].rx1.freq_start >> 8) | (efuse_sel->macro.m2[i-2].rx1.freq_start << 8);
-                // efuse_sel->macro.m2[i-2].rx1.freq_stop = (efuse_sel->macro.m2[i-2].rx1.freq_stop >> 8) | (efuse_sel->macro.m2[i-2].rx1.freq_stop << 8);
-                if (efuse_sel->macro.m2[i - 2].rx1.freq_start < 5000 || efuse_sel->macro.m2[i - 2].rx1.freq_stop > 6000)
-                    break;
-            }
-        }
-
-        LOGI("EFUSE1 %d, s3-%i", SEL6302, i);
-
-        for (j = 64; j < 84 /*EFUSE_SIZE*/; j++) {
-            // EFUSE_CFG = (i<<11) | (j<<4) | 0x1;
-            SPI_Write(SEL6302, 0x3, 0x7D0, (i << 11) | (j << 4) | 0x1);
-
-            // while(EFUSE_RDY&1);
-            while (efuse_rdy) {
-                SPI_Read(0x3, 0x7D4, &r0, &r1);
-                rdat_sel = (SEL6302 == 1) ? r0 : r1;
-                efuse_rdy = rdat_sel & 1;
-            }
-            efuse_rdy = 1;
-
-            // efuse.data[i][j] = EFUSE_DAT;
-            SPI_Read(0x3, 0x7D8, &r0, &r1);
-            rdat_sel = (SEL6302 == 1) ? r0 : r1;
-            efuse_sel->dat[i][j] = rdat_sel & 0xFF;
-
-            if (j == 67) {
-                // efuse_sel->macro.m2[i-2].rx2.freq_start = (efuse_sel->macro.m2[i-2].rx2.freq_start >> 8) | (efuse_sel->macro.m2[i-2].rx2.freq_start << 8);
-                // efuse_sel->macro.m2[i-2].rx2.freq_stop = (efuse_sel->macro.m2[i-2].rx2.freq_stop >> 8) | (efuse_sel->macro.m2[i-2].rx2.freq_stop << 8);
-                if (efuse_sel->macro.m2[i - 2].rx2.freq_start < 5000 || efuse_sel->macro.m2[i - 2].rx2.freq_stop > 6000)
-                    break;
-            }
-        }
-    }
-
-    LOGI("EFUSE1 %d, s4", SEL6302);
+    const bool ok = efuse_read_all(SEL6302, &is_complete);
 
     // EFUSE_CFG = 0;
     SPI_Write(SEL6302, 0x3, 0x7D0, 0x00000000);
@@ -1358,26 +1311,14 @@ void DM6302_EFUSE1(uint8_t SEL6302) {
     SPI_Write(SEL6302, 0x6, 0xFF0, 0x00000019);
     SPI_Write(SEL6302, 0x3, 0x0E0, 0x00000000);
 
-#if (0)
-    // application
-    efuse_sel->macro.m1.bandgap = ((efuse_sel->macro.m1.bandgap >> 24) & 0xFF) |
-                                  ((efuse_sel->macro.m1.bandgap >> 8) & 0xFF00) |
-                                  ((efuse_sel->macro.m1.bandgap << 8) & 0xFF0000) |
-                                  ((efuse_sel->macro.m1.bandgap << 24) & 0xFF000000);
-    efuse_sel->macro.m1.ical = (efuse_sel->macro.m1.ical >> 8) | (efuse_sel->macro.m1.ical << 8);
-    efuse_sel->macro.m1.rcal = (efuse_sel->macro.m1.rcal >> 8) | (efuse_sel->macro.m1.rcal << 8);
-#endif
-
-    // LOGI("band_num=%x", efuse_sel->macro.m0.band_num);
-    // LOGI("bandgap=%lx", efuse_sel->macro.m1.bandgap);
-    // LOGI("ical=%x", efuse_sel->macro.m1.ical);
-    // LOGI("rcal=%x", efuse_sel->macro.m1.rcal);
-
-    r1 = ((efuse_sel->macro.m1.ical & 0x1F) << 3) | (efuse_sel->macro.m1.rcal & 0x7);
-    // LOGI("rh=%lx", rh);
+    if (!ok) {
+        efuse_sel->macro.m0.band_num = 0; // not used in EFUSE2 then
+        return false;
+    }
 
     SPI_Write(SEL6302, 0x6, 0xF14, efuse_sel->macro.m1.bandgap);
-    SPI_Write(SEL6302, 0x6, 0xF18, r1);
+    SPI_Write(SEL6302, 0x6, 0xF18, ((efuse_sel->macro.m1.ical & 0x1F) << 3) | (efuse_sel->macro.m1.rcal & 0x7));
+    return is_complete;
 }
 
 void DM6302_EFUSE2(uint8_t SEL6302) {
@@ -1668,6 +1609,7 @@ void DM6302_DCOC(uint8_t SEL6302) {
 int DM6302_init(uint8_t freq, uint8_t bw) {
     int to_cnt = 0;
     uint32_t r0 = 1, r1 = 1;
+    bool tried_again = false;
 
     while (r0) {
         DM5680_ResetRF(0);
@@ -1689,13 +1631,19 @@ int DM6302_init(uint8_t freq, uint8_t bw) {
             LOGE("Error: DM6302s have no response.");
             return 1;
         }
+
+        if (r0 == 0) {
+            const bool ok1 = DM6302_EFUSE1(1), ok2 = DM6302_EFUSE1(2);
+            if (!ok1 || !ok2)
+                LOGW("DM6302 calibration is not complete: %d %d", ok1, ok2);
+            if ((!ok1 || !ok2) && !tried_again) {
+                tried_again = true;
+                DM5680_SetBB(0);
+                usleep(100000);
+                r0 = 1;
+            }
+        }
     }
-
-    DM6302_EFUSE1(1);
-    LOGI("EFUSE1 1 done");
-
-    DM6302_EFUSE1(2);
-    LOGI("EFUSE1 2 done");
 
     DM6302_Init1(0, bw);
     LOGI("Init1 done");
