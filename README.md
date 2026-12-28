@@ -133,6 +133,7 @@ Delete `develop.sh` to go back to the installed version.
 - [HDZero Goggle](https://github.com/hd-zero/hdzero-goggle) and everyone who worked on it
 - [Ripples](https://github.com/LVTY-AI/hdzero-goggle) for inspiration and several bug fixes
 - [Barlow](https://github.com/jpt/barlow) is the font in the menu ([license](LICENSE-Barlow.txt))
+- The digit shapes for the battery log are from [Betaflight](https://github.com/betaflight/betaflight-configurator), that file is under the [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.txt)
 
 A lot of the code was written with the help of AI. I test it on my own goggles.
 

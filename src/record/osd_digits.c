@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "osd_digits_blur.h"
 #include "osd_digits_font.h"
 
 #define W            22
