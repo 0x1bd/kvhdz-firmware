@@ -26,6 +26,7 @@
 
 bool dvr_is_recording = false;
 bool record_pending = false;
+bool dvr_stopped_by_hand = false;
 
 static volatile bool is_stopping = false;
 static pthread_mutex_t dvr_mutex;
@@ -437,6 +438,7 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
     pthread_mutex_lock(&dvr_mutex);
 
     if (start_rec) {
+        dvr_stopped_by_hand = false;
         if (!dvr_is_recording)
             make_room();
         if (!dvr_is_recording && sdcard_is_full()) {
@@ -457,6 +459,7 @@ void dvr_cmd(osd_dvr_cmd_t cmd) {
         }
     } else {
         if (dvr_is_recording) {
+            dvr_stopped_by_hand = cmd == DVR_TOGGLE;
             dvr_is_recording = false;
             tell_recording("Recording stopped");
             stop_recorder();

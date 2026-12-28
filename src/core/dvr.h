@@ -17,6 +17,7 @@ typedef enum {
 
 extern bool dvr_is_recording;
 extern bool record_pending;
+extern bool dvr_stopped_by_hand; // automatic recording waits for the next flight
 
 void dvr_update_status();
 void dvr_select_audio_source(uint8_t audio_source);

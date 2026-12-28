@@ -115,6 +115,25 @@ static void detect_sdcard(void) {
 // Signal loss|accquire processing
 #define SIGNAL_LOSS_DURATION_THR 20 // 25=4 seconds,
 #define SIGNAL_ACCQ_DURATION_THR 10
+#define NEXT_FLIGHT_CNT          30 // about 5 seconds without a picture
+
+// After a stop by hand the same flight must not be recorded again
+static bool is_same_flight(bool has_picture) {
+    static int gone = 0, source, channel;
+    const int new_channel = g_source_info.source == SOURCE_HDZERO ? g_setting.scan.channel : g_setting.source.analog_channel;
+
+    if (!dvr_stopped_by_hand) {
+        gone = 0;
+        source = g_source_info.source;
+        channel = new_channel;
+        return false;
+    }
+    gone = has_picture ? 0 : gone + 1;
+    if (gone >= NEXT_FLIGHT_CNT || source != g_source_info.source || channel != new_channel || g_app_state != APP_STATE_VIDEO)
+        dvr_stopped_by_hand = false;
+    return dvr_stopped_by_hand;
+}
+
 static void check_source_signal(int vtmg_change) {
     static uint8_t cnt = 0;
     uint8_t is_valid;
@@ -142,6 +161,12 @@ static void check_source_signal(int vtmg_change) {
     if (g_setting.ht.alarm_state == SETTING_HT_ALARM_STATE_VIDEO) {
         g_setting.ht.alarm_on_video = is_valid;
     }
+
+    // Static can look like a signal, but not like a stable picture
+    bool has_picture = is_valid;
+    if (g_source_info.source == SOURCE_AV_IN || g_source_info.source == SOURCE_AV_MODULE)
+        has_picture = is_valid == 2;
+    const bool same_flight = is_same_flight(has_picture);
 
     // exit if no SD card or not in video mode
     if (g_setting.record.mode_manual || (!g_sdcard_enable) || (g_app_state != APP_STATE_VIDEO))
@@ -184,8 +209,9 @@ static void check_source_signal(int vtmg_change) {
             cnt = 0;
     } else { // not in-recording
         if (is_valid) {
-            cnt++;
-            if (cnt >= SIGNAL_ACCQ_DURATION_THR) {
+            if (cnt < SIGNAL_ACCQ_DURATION_THR)
+                cnt++;
+            if (cnt >= SIGNAL_ACCQ_DURATION_THR && has_picture && !same_flight) {
                 cnt = 0;
                 LOGI("Signal accquired");
                 sdcard_update_free_size();
