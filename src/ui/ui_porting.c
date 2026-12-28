@@ -91,12 +91,11 @@ static void hdz_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_
     }
 
 #ifndef EMULATOR_BUILD
-    for (lv_coord_t y = area->y1 + disp_orbit_y; y <= area->y2; y++) {
-        fbdev.fb_mem_offset = (y * (disp_drv.hor_res - DISP_OVERSCAN) + disp_orbit_x) * 4;
+    // Every pixel on the screen is replaced, or old ones stay at the edges
+    const int w = disp_drv.hor_res - DISP_OVERSCAN, h = disp_drv.ver_res - DISP_OVERSCAN;
+    for (int y = 0; y < h; y++)
         if (y < scaled(keep_y1) || y >= scaled(keep_y2))
-            memcpy(fbdev.fb_mem + fbdev.fb_mem_offset, ((char *)color_p), 4 * (area->x2 - area->x1 + 1 - DISP_OVERSCAN));
-        color_p += (area->x2 - area->x1 + 1);
-    }
+            memcpy(fbdev.fb_mem + y * w * 4, color_p + (y + disp_orbit_y) * disp_drv.hor_res + disp_orbit_x, w * 4);
 
     fb_sync(&fbdev);
 #else
