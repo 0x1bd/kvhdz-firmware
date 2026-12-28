@@ -755,7 +755,10 @@ int record_checkDisk(RecordContext_t *recCtx) {
                 char *sTypes[] = REC_packEXTS;
                 int nIndex = disk_countMovies(recCtx->params.packPath, REC_packPREFIX,
                                               sTypes, REC_packTypesNUM, REC_packIndexLEN);
-                recCtx->nbFileIndex = nIndex + 1;
+                // marked videos keep their number
+                int nHotIndex = disk_countMovies(recCtx->params.packPath, REC_packHotPREFIX,
+                                                 sTypes, REC_packTypesNUM, REC_packIndexLEN);
+                recCtx->nbFileIndex = (nHotIndex > nIndex ? nHotIndex : nIndex) + 1;
                 LOGD("movies index: %d", recCtx->nbFileIndex);
             }
         }

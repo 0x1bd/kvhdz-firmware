@@ -118,6 +118,24 @@ int walk_sdcard() {
     return media_db.count;
 }
 
+static bool is_video(const char *name) {
+    const char *dot = strrchr(name, '.');
+    return dot && (strcasecmp(dot, "." REC_packTS) == 0 || strcasecmp(dot, "." REC_packMP4) == 0);
+}
+
+// Another video with the same label but a different type counts too
+static bool label_is_used(const char *label, const char *except) {
+    const int len = strlen(label);
+    bool used = false;
+    DIR *dir = opendir(MEDIA_FILES_DIR);
+    if (!dir)
+        return false;
+    for (struct dirent *file; !used && (file = readdir(dir));)
+        used = strncmp(file->d_name, label, len) == 0 && file->d_name[len] == '.' && is_video(file->d_name) && strcmp(file->d_name, except) != 0;
+    closedir(dir);
+    return used;
+}
+
 bool video_file_mark(int seq) {
     media_file_node_t const *const pnode = video_file_get(seq);
     if (!pnode) {
@@ -129,8 +147,10 @@ bool video_file_mark(int seq) {
     }
 
     char from[512], to[512];
-    char label[VIDEO_NAME_LEN + 8];
+    char label[VIDEO_NAME_LEN + 16];
     snprintf(label, sizeof(label), "%s%s", REC_hotPREFIX, pnode->label);
+    for (int i = 2; label_is_used(label, ""); i++)
+        snprintf(label, sizeof(label), "%s%s_%d", REC_hotPREFIX, pnode->label, i);
 
     snprintf(from, sizeof(from), "%s%s", MEDIA_FILES_DIR, pnode->filename);
     snprintf(to, sizeof(to), "%s%s.%s", MEDIA_FILES_DIR, label, pnode->ext);
