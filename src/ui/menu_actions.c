@@ -324,16 +324,14 @@ static menu_result_t do_measure_signal(void) {
     return nothing;
 }
 
-static const char ask_line[] = "Take the goggle antennas off, then press";
-
 void measure_silence(void) {
-    menu_work(&(menu_work_t){"Measuring", "Wait a moment", do_measure_silence, .ask = "Turn your drone off", .ask_line = ask_line});
+    menu_work(&(menu_work_t){"Measuring", "Wait a moment", do_measure_silence, .ask = "Turn your drone off", .ask_line = "Take the goggle antennas off, then press"});
 }
 
 void measure_signal(void) {
     static char ask[48];
     snprintf(ask, sizeof(ask), "Drone on %s, 25 mW, 2 m away", channel2str(0, 0, g_setting.source.analog_channel));
-    menu_work(&(menu_work_t){"Measuring", "Wait a moment", do_measure_signal, .ask = ask, .ask_line = ask_line});
+    menu_work(&(menu_work_t){"Measuring", "Wait a moment", do_measure_signal, .ask = ask, .ask_line = "Put the goggle antennas back on, then press"});
 }
 
 void text_silence(char *buf, int len, int value) {
