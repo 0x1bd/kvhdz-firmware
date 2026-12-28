@@ -821,8 +821,13 @@ static void handle_key(menu_key_t key) {
         back();
         break;
     case MENU_KEY_HOLD:
-        if (level == 2)
+        if (level == 2) {
             menu_item_save(current());
+            if (screen) {
+                level = 1;
+                break;
+            }
+        }
         if (live) {
             level = 1;
             back();
