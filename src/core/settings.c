@@ -372,13 +372,13 @@ void settings_load(void) {
     g_setting.source.hdzero_band = ini_getl("source", "hdzero_band", g_setting_defaults.source.hdzero_band, SETTING_INI);
     g_setting.source.hdzero_bw = ini_getl("source", "hdzero_bw", g_setting_defaults.source.hdzero_bw, SETTING_INI);
     g_setting.source.analog_channel = ini_getl("source", "analog_channel", g_setting_defaults.source.analog_channel, SETTING_INI);
-    if (g_setting.scan.channel > HDZERO_CHANNEL_NUM) {
+    if (g_setting.scan.channel < 1 || g_setting.scan.channel > HDZERO_CHANNEL_NUM) {
         g_setting.scan.channel = 1;
     }
     if (g_setting.source.hdzero_band > SETTING_SOURCES_HDZERO_BAND_LOWBAND) {
         g_setting.source.hdzero_band = g_setting_defaults.source.hdzero_band;
     }
-    if (g_setting.source.analog_channel > ANALOG_CHANNEL_NUM) {
+    if (g_setting.source.analog_channel < 1 || g_setting.source.analog_channel > ANALOG_CHANNEL_NUM) {
         g_setting.source.analog_channel = g_setting_defaults.source.analog_channel;
     }
 

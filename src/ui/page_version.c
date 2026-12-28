@@ -322,26 +322,23 @@ static void flash_goggle() {
     lv_obj_add_flag(bar_goggle, LV_OBJ_FLAG_HIDDEN);
 }
 
-static const char *page_version_find_latest_fw(const char *path) {
-    char *dname = NULL;
+static const char *page_version_find_latest_fw(const char *path, char *latest, size_t size) {
+    bool found = false;
     DIR *dir = opendir(path);
     if (dir) {
         struct dirent *entry = readdir(dir);
         while (entry != NULL) {
             if (entry->d_type == DT_DIR) {
-                if (dname != NULL) {
-                    if (str_compare_versions(entry->d_name, dname) > 0) {
-                        dname = entry->d_name;
-                    }
-                } else {
-                    dname = entry->d_name;
+                if (!found || str_compare_versions(entry->d_name, latest) > 0) {
+                    snprintf(latest, size, "%s", entry->d_name);
+                    found = true;
                 }
             }
             entry = readdir(dir);
         }
         closedir(dir);
     }
-    return dname;
+    return found ? latest : NULL;
 }
 
 static int page_version_get_latest_fw_path(const char *device, char *path, size_t size) {
@@ -349,8 +346,9 @@ static int page_version_get_latest_fw_path(const char *device, char *path, size_
     snprintf(tmp_path, sizeof(tmp_path), "/tmp/FIRMWARE/%s", device);
     snprintf(sdc_path, sizeof(sdc_path), "/mnt/extsd/FIRMWARE/%s", device);
 
-    const char *tmp_latest = page_version_find_latest_fw(tmp_path);
-    const char *sdc_latest = page_version_find_latest_fw(sdc_path);
+    char tmp_name[256], sdc_name[256];
+    const char *tmp_latest = page_version_find_latest_fw(tmp_path, tmp_name, sizeof(tmp_name));
+    const char *sdc_latest = page_version_find_latest_fw(sdc_path, sdc_name, sizeof(sdc_name));
 
     if (tmp_latest && sdc_latest) {
         if (str_compare_versions(tmp_latest, sdc_latest) > 0) {
