@@ -131,7 +131,7 @@ Delete `develop.sh` to go back to the installed version.
 ## Credits
 
 - [HDZero Goggle](https://github.com/hd-zero/hdzero-goggle) and everyone who worked on it
-- [Ripples](https://github.com/LVTY-AI/hdzero-goggle) for inspiration
+- [Ripples](https://github.com/LVTY-AI/hdzero-goggle) for inspiration and several bug fixes
 - [Barlow](https://github.com/jpt/barlow) is the font in the menu ([license](LICENSE-Barlow.txt))
 
 A lot of the code was written with the help of AI. I test it on my own goggles.
