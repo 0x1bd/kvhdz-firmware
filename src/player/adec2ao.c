@@ -318,11 +318,14 @@ ERRORTYPE adec2ao_seekTo(Adec2AoContext_t *aa) {
         AW_MPI_AO_SetStreamEof(aa->aoDev, aa->aoChn, 0, FALSE);
     }
 
-    if (aa->adecChn >= 0) {
-        ret = AW_MPI_ADEC_Seek(aa->adecChn);
-    }
+    // The output still plays from buffers of the decoder, so it has to let go first
     if (aa->aoChn >= 0) {
         ret = AW_MPI_AO_Seek(aa->aoDev, aa->aoChn);
+        if (ret != SUCCESS)
+            return ret;
+    }
+    if (aa->adecChn >= 0) {
+        ret = AW_MPI_ADEC_Seek(aa->adecChn);
     }
 
     return ret;
