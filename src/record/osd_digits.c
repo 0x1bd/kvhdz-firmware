@@ -61,6 +61,7 @@ static place_t places[2], seen[2]; // volts, amps
 static int font, seen_font;
 static bool found;
 static int good, bad, pause;
+static float last_amps;
 static bool is_pal, is_narrow;
 static volatile bool cancelled;
 
@@ -159,6 +160,7 @@ void osd_digits_start(bool pal, bool narrow, const osd_place_t *known) {
         memset(is_made, 0, sizeof(is_made));
     is_pal = pal, is_narrow = narrow;
     good = bad = pause = 0;
+    last_amps = -1;
     seen_font = -1;
     pitch = narrow ? PITCH * .75f : PITCH;
     cancelled = false;
@@ -261,7 +263,7 @@ static bool is_clear(const uint8_t *picture, const match_t *m, int f) {
 }
 
 // The number to the left of the symbol: 3.92 or 16.8
-static float read_number(const uint8_t *picture, int f, place_t p, int reach, float *match) {
+static float read_number(const uint8_t *picture, int f, place_t p, int reach, float *match, place_t *exact) {
     match_t m = best_match(picture, f, 0, 9, p.x - pitch, p.y, reach);
     float value, unit = 1, sum = m.match;
     int count = 1, at = 3; // the digit before the dot
@@ -300,6 +302,8 @@ static float read_number(const uint8_t *picture, int f, place_t p, int reach, fl
     }
     if (match)
         *match = sum / count;
+    if (exact)
+        *exact = (place_t){lroundf(x), y};
     return value / parts;
 }
 
@@ -413,7 +417,7 @@ static void search(const uint8_t *picture) {
                 continue;
             float match;
             const place_t place = {m.x, m.y};
-            const float value = read_number(picture, f, place, NEAR, &match);
+            const float value = read_number(picture, f, place, NEAR, &match, NULL);
             if (value < 0 || match < MIN_FOUND)
                 continue;
             // the voltage of the whole battery instead of one cell, if there are both
@@ -440,6 +444,16 @@ static void search(const uint8_t *picture) {
     good = bad = 0;
 }
 
+static float read_place(const uint8_t *picture, place_t *p, int reach) {
+    place_t exact;
+    const float value = read_number(picture, font, *p, reach, NULL, &exact);
+    if (value >= 0) { // follows slowly, a single picture can be shifted
+        p->x += (exact.x > p->x) - (exact.x < p->x);
+        p->y += (exact.y > p->y) - (exact.y < p->y);
+    }
+    return value;
+}
+
 osd_numbers_t osd_digits_read(const uint8_t *picture) {
     if (is_searching() && pause-- <= 0) {
         search(picture);
@@ -450,10 +464,11 @@ osd_numbers_t osd_digits_read(const uint8_t *picture) {
     make_font(font);
     // the picture can be some pixels further than in the last recording
     const int reach = good < SURE ? 2 * DRIFT : DRIFT;
-    const osd_numbers_t n = {read_number(picture, font, places[0], reach, NULL), read_number(picture, font, places[1], reach, NULL)};
-    if (n.volts >= 0 && n.amps >= 0)
-        good++;
-    else
+    const osd_numbers_t n = {read_place(picture, &places[0], reach), read_place(picture, &places[1], reach)};
+    // numbers that stay the same can be from the page after landing
+    if (n.volts < 0 || n.amps < 0)
         bad++;
+    else if (n.amps != last_amps)
+        good++, last_amps = n.amps;
     return n;
 }
