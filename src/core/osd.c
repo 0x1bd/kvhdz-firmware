@@ -550,10 +550,11 @@ int load_fc_osd_font_bmp(const char *file, uint8_t fhd) {
         return -2;
 
     rd = read(fd, buf, size);
-    if (rd != size)
-        return -3;
-
     close(fd);
+    if (rd != size || size < (int)sizeof(bmpFileHead)) {
+        free(buf);
+        return -3;
+    }
 
     bmpFileHead *bmp = (bmpFileHead *)buf;
     char *pb = buf + sizeof(bmpFileHead) + bmp->info.biClrUsed;
@@ -567,6 +568,13 @@ int load_fc_osd_font_bmp(const char *file, uint8_t fhd) {
     }
 
     line_size = (((osd_width + boundry_width) * OSD_HNUM + boundry_width) * 3 + 3) & 0xFFFC; // 4bytes align
+
+    const int64_t needed = sizeof(bmpFileHead) + (int64_t)bmp->info.biClrUsed + (int64_t)line_size * OSD_VNUM * (osd_height + boundry_width);
+    if (size < needed) {
+        LOGE("the font file is too short");
+        free(buf);
+        return -4;
+    }
 
     // read OSD font
     uint8_t h, v;
