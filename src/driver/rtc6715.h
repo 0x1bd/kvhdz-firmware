@@ -7,7 +7,7 @@ extern "C" {
 typedef struct {
     void (*init)(bool power_on, bool audio_on);
     void (*set_ch)(int ch);
-    int rssi;
+    float quality; // 0 = static, 1 = best
 } rtc6715_t;
 
 extern void *thread_rtc6715_rssi(void *ptr);

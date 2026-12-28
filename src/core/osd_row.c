@@ -71,10 +71,7 @@ static hud_item_t *add(hud_t *hud, osd_goggle_element_e element, hud_kind_t kind
 
 static int signal_level(void) {
     static int shown = 0;
-    const int low = g_setting.analog_rssi.calib_min, high = g_setting.analog_rssi.calib_max;
-    if (high <= low)
-        return 0;
-    const float level = (rtc6715.rssi - low) * 5.f / (high - low);
+    const float level = rtc6715.quality * 5;
     if (g_setting.osd.signal_bar)
         return LV_CLAMP(0, lroundf(level * 4) * 5, 100);
     if (fabsf(level - shown) > .7f) // doesn't flicker between two levels

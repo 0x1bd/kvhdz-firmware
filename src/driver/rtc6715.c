@@ -1,5 +1,6 @@
 #include "rtc6715.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -116,17 +117,50 @@ int rtc6715_get_rssi() {
 }
 #endif
 
+#define STATIC_READINGS 40 // about 2 s
+
+// Static can be stronger than what was calibrated, so its level is learned while there is no picture
+static float get_quality(int rssi, bool has_picture, int channel, bool restart) {
+    static float average, noise;
+    static int last_channel = -1, without_picture;
+    const float low = g_setting.analog_rssi.calib_min, high = g_setting.analog_rssi.calib_max;
+
+    if (restart || channel != last_channel) {
+        average = rssi;
+        without_picture = 0;
+    }
+    if (channel != last_channel)
+        noise = 0;
+    last_channel = channel;
+
+    // single readings jump a lot, average over about half a second
+    average += (rssi - average) * .1f;
+    if (has_picture) {
+        without_picture = 0;
+    } else {
+        if (without_picture < STATIC_READINGS)
+            without_picture++;
+        else if (!noise || average < noise)
+            noise = average;
+        return 0;
+    }
+    if (high <= low)
+        return 0;
+    const float zero = fminf(fmaxf(low, noise), low + (high - low) * .7f);
+    return fminf(fmaxf((average - zero) / (high - zero), 0), 1);
+}
+
 void *thread_rtc6715_rssi(void *ptr) {
-    float average = 0;
+    bool restart = true;
     for (;;) {
 #if defined(HDZBOXPRO) || defined(HDZGOGGLE2)
         if (g_app_state == APP_STATE_VIDEO && g_source_info.source == SOURCE_AV_MODULE && g_setting.source.analog_module == SETTING_SOURCES_ANALOG_MODULE_INTERNAL) {
-            // single readings jump a lot, average over about half a second
-            const int rssi = rtc6715_get_rssi();
-            average = average > 0 ? average + (rssi - average) * .1f : rssi;
-            rtc6715.rssi = average;
+            // a value of 1 can be static
+            const bool has_picture = g_hw_stat.av_valid[g_hw_stat.is_av_in] == 2;
+            rtc6715.quality = get_quality(rtc6715_get_rssi(), has_picture, g_setting.source.analog_channel, restart);
+            restart = false;
         } else {
-            average = 0;
+            restart = true;
         }
 #endif
         usleep(40 * 1000);
@@ -136,5 +170,5 @@ void *thread_rtc6715_rssi(void *ptr) {
 rtc6715_t rtc6715 = {
     .init = rtc6715_init,
     .set_ch = rtc6715_set_ch,
-    .rssi = 0,
+    .quality = 0,
 };
