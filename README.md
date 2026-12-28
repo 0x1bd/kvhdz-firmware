@@ -72,14 +72,6 @@ You can change what the buttons do in `Goggles` > `Buttons`.
 - **Picture:** `Picture` > `Adjust live`
 - **No scan at every start:** Set `System` > `At start` to `Menu` or `Live video`.
 
-### Signal meter
-
-If the signal meter doesn't fit your analog setup, calibrate it in `System` > `Signal meter`. It measures on the analog channel you're on.
-
-1. Take the antennas off the goggles.
-2. Turn your drone off and select `Drone off`.
-3. Turn it on at 25 mW, put it 2 meters away and select `Drone on`.
-
 ## Troubleshooting
 
 **It says "Chip failed" or "Update failed":** Leave the goggles on and run the update again.
