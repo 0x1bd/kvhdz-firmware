@@ -150,7 +150,7 @@ if(NOT EMULATOR_BUILD)
 		${SRC_FILES_RECORD}
 	)
 	# lets the compiler work on several numbers at once
-	set_source_files_properties(src/record/osd_digits.c PROPERTIES COMPILE_FLAGS -ffast-math)
+	set_source_files_properties(src/record/osd_digits.c src/record/osd_shapes.c PROPERTIES COMPILE_FLAGS -ffast-math)
 	target_include_directories(record PRIVATE 
 		src/record
 
