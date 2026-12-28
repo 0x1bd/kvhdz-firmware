@@ -117,13 +117,19 @@ int rtc6715_get_rssi() {
 #endif
 
 void *thread_rtc6715_rssi(void *ptr) {
+    float average = 0;
     for (;;) {
 #if defined(HDZBOXPRO) || defined(HDZGOGGLE2)
         if (g_app_state == APP_STATE_VIDEO && g_source_info.source == SOURCE_AV_MODULE && g_setting.source.analog_module == SETTING_SOURCES_ANALOG_MODULE_INTERNAL) {
-            rtc6715.rssi = rtc6715_get_rssi();
+            // single readings jump a lot, average over about half a second
+            const int rssi = rtc6715_get_rssi();
+            average = average > 0 ? average + (rssi - average) * .1f : rssi;
+            rtc6715.rssi = average;
+        } else {
+            average = 0;
         }
 #endif
-        usleep(100 * 1000);
+        usleep(40 * 1000);
     }
 }
 
