@@ -23,9 +23,10 @@ else
     exit 1
 fi
 
-BLKDEV=/dev/mmcblk0p1
+DISKDEV=/dev/mmcblk0
+BLKDEV=${DISKDEV}p1
 if [ ! -b "$BLKDEV" ]; then
-    BLKDEV=/dev/mmcblk0
+    BLKDEV=$DISKDEV
 fi
 
 rm -f /tmp/mkfs.result
@@ -33,6 +34,18 @@ mkfs.vfat -F 32 "$BLKDEV" -n "HDZERO" > /tmp/mkfs.log 2>&1
 RESULT=$?
 echo "mkfs result: $RESULT" >> /tmp/mkfs.log
 echo $RESULT > /tmp/mkfs.result
+
+# mkfs keeps the type of the partition. New cards say exFAT there (07) and a Mac
+# can't open them after formatting, FAT32 is 0c.
+BUSYBOX=/mnt/app/services/busybox/busybox
+if [ $RESULT -eq 0 ] && [ "$BLKDEV" != "$DISKDEV" ]; then
+    TYPE=$(dd if=$DISKDEV bs=1 skip=450 count=1 2>/dev/null | $BUSYBOX hexdump -v -e '1/1 "%02x"')
+    if [ "$TYPE" == "07" ]; then
+        printf '\014' | dd of=$DISKDEV bs=1 seek=450 count=1 conv=notrunc >> /tmp/mkfs.log 2>&1
+        sync
+        $BUSYBOX blockdev --rereadpt $DISKDEV >> /tmp/mkfs.log 2>&1
+    fi
+fi
 
 echo "Mounting SD Card"
 mount "$BLKDEV" /mnt/extsd
