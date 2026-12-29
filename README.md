@@ -17,7 +17,8 @@ the Goggle 1 files have never been tested on real goggles. There is no menu for 
 - Separate brightness, contrast and saturation for analog and HDZero
 - Small, transparent OSD that you can move and change while you see the video
 - Channel picker while flying: select the band, then the channel
-- Video player with previews. You can cut, mark and delete recordings
+- Video player with previews. You can cut and mark recordings, and delete several at once
+- Your name in the OSD, your own menu and OSD colors, and three opening animations
 - Can replace the oldest videos when the SD card is full
 - ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX (not on the normal BoxPro)
 - Faster start
