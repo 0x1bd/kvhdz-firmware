@@ -71,6 +71,7 @@ You can change what the buttons do in `Goggles` > `Buttons`.
 
 - **OSD:** `OSD` > `Goggle OSD`. Warnings still show when it's hidden.
 - **Picture:** `Picture` > `Adjust live`
+- **Customization:** `Goggles` > `Customization`. Your name in the OSD, the colors and the opening animation.
 - **No scan at every start:** Set `System` > `At start` to `Menu` or `Live video`.
 
 ## Troubleshooting
