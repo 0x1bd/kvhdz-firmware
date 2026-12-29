@@ -164,6 +164,14 @@ if(NOT EMULATOR_BUILD)
 		softwinner
 	)
 
+	# cuts videos
+	add_executable(cut src/cut/cut.c)
+	target_link_libraries(cut PRIVATE
+		${STANDARD_LIBRARIES}
+
+		ffmpeg
+	)
+
 	# start screen
 	if(HDZ_BOXPRO)
 		add_executable(splash
@@ -234,8 +242,9 @@ if(NOT EMULATOR_BUILD)
 		${COPY_SPLASH}
 		COMMAND cp record ${RECORD_APP_PATH}
 		COMMAND cp rtspLive ${RECORD_APP_PATH}
+		COMMAND cp cut ${RECORD_APP_PATH}
 		COMMAND cd ${CMAKE_CURRENT_BINARY_DIR} && ./mkapp/mkapp_ota.sh
-		DEPENDS MKAPP ${PROJECT_NAME} record rtspLive ${SPLASH}
+		DEPENDS MKAPP ${PROJECT_NAME} record rtspLive cut ${SPLASH}
 	)
 	add_custom_target(${PROJECT_NAME}-OTA ALL
 		DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/out/${PROJECT_NAME}

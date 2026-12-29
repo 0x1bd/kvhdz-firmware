@@ -14,6 +14,13 @@ static atomic_bool working;
 static bool asking;
 static spring_t s_done;
 
+static void leave(void) {
+    if (work.closed)
+        work.closed();
+    else
+        menu_open_screen(NULL);
+}
+
 static void *run(void *arg) {
     result = work.run();
     working = false;
@@ -39,7 +46,7 @@ static bool frame(float dt, bool repaint) {
     const int percent = on && work.progress ? work.progress() : 0;
 
     if (!on && !asking && !result.title) {
-        menu_open_screen(NULL);
+        leave();
         return true;
     }
     spring_to(&s_done, percent, 60, 16);
@@ -71,12 +78,12 @@ static void key(menu_key_t key) {
         if (key == MENU_KEY_PRESS)
             start();
         else if (key == MENU_KEY_BACK || key == MENU_KEY_HOLD)
-            menu_open_screen(NULL);
+            leave();
     } else if (working) {
         if (work.cancel && key != MENU_KEY_NEXT && key != MENU_KEY_PREV)
             work.cancel();
     } else if (!result.stay) {
-        menu_open_screen(NULL);
+        leave();
     }
 }
 

@@ -7,19 +7,21 @@
 
 #include <lvgl/lvgl.h>
 
+#include "core/video_files.h"
 #include "player/media.h"
 #include "record/record_definitions.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_spring.h"
 #include "ui/ui_porting.h"
 
-#define TOP       576 // the controls are below, the video shows through above
+#define TOP       552 // the controls are below, the video shows through above
 #define LINE_Y    690
 #define LINE_X    230
 #define LINE_W    820
 #define TICKS     82
 #define SHOW_MS   3000
 #define STEP_MS   5000
+#define CUT_STEP  1000 // a video can only start at a full picture, there is one every second
 #define SEEK_WAIT 150
 #define MAX_STARS 10
 #define FINISHED  0xFFFFFFFE
@@ -33,6 +35,13 @@ static uint32_t shown_at, wanted, wanted_at;
 static bool seeking;
 static spring_t s_time;
 static int stars[MAX_STARS], star_count;
+
+typedef enum { PLAY,
+               CUT_START,
+               CUT_END } player_mode_t;
+static player_mode_t mode;
+static uint32_t cut_from, cut_to, cut_length;
+static char file_name[300], cut_label[VIDEO_NAME_LEN];
 
 // called from the media thread
 static void notify(media_info_t *info) {
@@ -71,6 +80,36 @@ static void quit(void) {
     menu_open_videos();
 }
 
+static menu_result_t cut(void) {
+    switch (video_file_cut(file_name, cut_from, cut_to, cut_length, cut_label, sizeof(cut_label))) {
+    case VIDEO_CUT_OK:
+        return (menu_result_t){"Saved", "The whole video is still there"};
+    case VIDEO_CUT_FULL:
+        return (menu_result_t){"SD card full", "Delete some videos first"};
+    default:
+        return (menu_result_t){"Not saved", "This part could not be saved"};
+    }
+}
+
+static void show_cut(void) {
+    if (cut_label[0])
+        menu_show_video(cut_label);
+    else
+        menu_open_videos();
+}
+
+static void ask_cut(uint32_t end) {
+    static char line[64];
+    const menu_work_t work = {"Saving", line, cut, video_file_cut_percent, NULL, "Save this part?", line, show_cut};
+    const unsigned from = cut_from / 1000, to = (end + 999) / 1000;
+    cut_to = end, cut_length = length, cut_label[0] = 0;
+    snprintf(line, sizeof(line), "%u:%02u to %u:%02u", from / 60, from % 60, to / 60, to % 60);
+    draw_over_video(false);
+    media_exit(media);
+    media = NULL;
+    menu_work(&work);
+}
+
 static float time_x(float ms) {
     return LINE_X + LINE_W * (length ? LV_CLAMP(0, ms / length, 1) : 0);
 }
@@ -95,8 +134,13 @@ static void draw_controls(uint32_t position) {
     }
     for (int i = 0; i <= TICKS; i++) {
         const float tick = LINE_X + (float)LINE_W * i / TICKS, d = fminf(1, fabsf(tick - x) / 60);
-        draw_line(tick, LINE_Y - 14 - 22 * (1 - d * d) * (1 - d * d), LINE_Y, 4, tick <= x ? DRAW_LIGHT : DRAW_TICK);
+        const bool lit = tick <= x && (mode == PLAY || (mode == CUT_END && tick >= time_x(cut_from)));
+        draw_line(tick, LINE_Y - 14 - 22 * (1 - d * d) * (1 - d * d), LINE_Y, 4, lit ? DRAW_LIGHT : DRAW_TICK);
     }
+    if (mode == CUT_END)
+        draw_line(time_x(cut_from), LINE_Y - 72, LINE_Y + 12, 12, DRAW_WHITE);
+    if (mode != PLAY)
+        draw_text_outlined(80, LINE_Y - 90, 52, DRAW_WHITE, false, mode == CUT_START ? "Press where it starts" : "Press where it ends");
     for (int i = 0; i < star_count; i++)
         draw_line(time_x(stars[i]), LINE_Y - 52, LINE_Y, 6, DRAW_WHITE);
     draw_line(x, LINE_Y - 72, LINE_Y + 12, 12, DRAW_RED);
@@ -109,9 +153,13 @@ static void draw_controls(uint32_t position) {
 static bool frame(float dt, bool repaint) {
     static uint32_t last_position;
     static bool last_playing;
+    static player_mode_t last_mode;
 
     if (finished && !seeking) {
-        quit();
+        if (mode == CUT_END && length > cut_from + CUT_STEP)
+            ask_cut(length);
+        else
+            quit();
         return true;
     }
     if (seeking && lv_tick_elaps(wanted_at) >= SEEK_WAIT) {
@@ -125,7 +173,7 @@ static bool frame(float dt, bool repaint) {
     if (repaint)
         ui_fill(0, 0, DRAW_HEIGHT);
 
-    const bool show = !media || seeking || lv_tick_elaps(shown_at) < SHOW_MS;
+    const bool show = !media || mode != PLAY || seeking || lv_tick_elaps(shown_at) < SHOW_MS;
     if (!show) {
         if (visible)
             ui_fill(0, TOP, DRAW_HEIGHT);
@@ -139,12 +187,12 @@ static bool frame(float dt, bool repaint) {
     spring_to(&s_time, position, 200, 28);
     const bool go = spring_step(&s_time, 20, dt);
     const bool all = repaint || !visible;
-    if (go || all || position / 1000 != last_position / 1000 || playing != last_playing) {
+    if (go || all || position / 1000 != last_position / 1000 || playing != last_playing || mode != last_mode) {
         draw_controls(position);
         draw_commit(all, TOP, DRAW_HEIGHT);
     }
     visible = true;
-    last_position = position, last_playing = playing;
+    last_position = position, last_playing = playing, last_mode = mode;
     return go;
 }
 
@@ -155,11 +203,11 @@ static void key(menu_key_t key) {
     case MENU_KEY_PREV: {
         if (!length)
             break;
-        const uint32_t from = seeking ? wanted : now;
+        const uint32_t from = seeking ? wanted : now, step = mode == PLAY ? STEP_MS : CUT_STEP;
         if (key == MENU_KEY_NEXT)
-            wanted = LV_MIN(from + STEP_MS, length > 1000 ? length - 1000 : 0);
+            wanted = LV_MIN(from + step, length > 1000 ? length - 1000 : 0);
         else
-            wanted = from > STEP_MS ? from - STEP_MS : 0;
+            wanted = from > step ? from - step : 0;
         wanted_at = shown_at;
         seeking = true;
         break;
@@ -169,29 +217,53 @@ static void key(menu_key_t key) {
             quit();
             break;
         }
+        if (mode != PLAY) {
+            const uint32_t position = seeking ? wanted : now;
+            if (!length)
+                break;
+            if (mode == CUT_END && position >= cut_from + CUT_STEP) {
+                ask_cut(position);
+                break;
+            }
+            cut_from = position; // again if it's before the start
+            mode = CUT_END;
+            break;
+        }
         playing = !playing;
         control(playing ? PLAYER_START : PLAYER_PAUSE, 0);
         break;
     case MENU_KEY_BACK:
     case MENU_KEY_HOLD:
+        if (mode == CUT_END) {
+            mode = CUT_START;
+            break;
+        }
         quit();
         break;
     }
 }
 
-void menu_play(const char *file) {
+static void open_player(const char *file, player_mode_t m) {
     static const menu_screen_t screen = {frame, key};
-    static char name[300];
 
-    snprintf(name, sizeof(name), "%s", file);
-    load_stars(name);
+    mode = m;
+    snprintf(file_name, sizeof(file_name), "%s", file);
+    load_stars(file_name);
     now = length = 0;
     finished = seeking = visible = false;
     playing = true;
     spring_snap(&s_time, 0);
     shown_at = lv_tick_get();
-    media = media_instantiate(name, notify);
+    media = media_instantiate(file_name, notify);
     control(PLAYER_START, 0);
     draw_over_video(true);
     menu_open_screen(&screen);
+}
+
+void menu_play(const char *file) {
+    open_player(file, PLAY);
+}
+
+void menu_cut(const char *file) {
+    open_player(file, CUT_START);
 }

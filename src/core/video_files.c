@@ -1,10 +1,13 @@
 #include "core/video_files.h"
 
 #include <dirent.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <log/log.h>
@@ -114,7 +117,7 @@ int walk_sdcard() {
 
         long size = fs_filesize(fname);
         size >>= 20; // in MB
-        if (size < 5) {
+        if (size < 5 && !strstr(in_file->d_name, VIDEO_CUT_SUFFIX)) {
             // skip small files
             continue;
         }
@@ -243,6 +246,77 @@ bool video_file_delete(int seq) {
     const bool ok = is_listed_card() && delete_with_extras(video_file_get(seq)->filename);
     walk_sdcard();
     return ok;
+}
+
+#ifndef CUT_PROGRAM
+#define CUT_PROGRAM "/mnt/app/app/record/cut"
+#endif
+#define CUT_SPARE (50LL << 20)
+
+extern char **environ;
+static char cut_part[600];
+static long long cut_size;
+
+int video_file_cut_percent(void) {
+    const long long done = cut_part[0] ? fs_filesize(cut_part) : 0;
+    return cut_size > 0 ? done >= cut_size ? 100 : done * 100 / cut_size : 0;
+}
+
+static bool copy_file(const char *from, const char *to) {
+    char buf[4096];
+    size_t n;
+    FILE *in = fopen(from, "rb"), *out = in ? fopen(to, "wb") : NULL;
+    bool ok = out;
+    while (ok && (n = fread(buf, 1, sizeof(buf), in)) > 0)
+        ok = fwrite(buf, 1, n, out) == n;
+    if (out && fclose(out) != 0)
+        ok = false;
+    if (in)
+        fclose(in);
+    return ok;
+}
+
+// Saves a part of a video next to it. The original stays as it is.
+video_cut_t video_file_cut(const char *path, uint32_t start, uint32_t end, uint32_t length, char *label, int len) {
+    char base[VIDEO_NAME_LEN], to[512], from_ms[16], to_ms[16], jpg[2][512];
+    struct statvfs card;
+    pid_t pid;
+    int status;
+
+    snprintf(base, sizeof(base), "%s", fs_basename(path));
+    char *dot = strrchr(base, '.');
+    if (!dot || !length || !is_listed_card())
+        return VIDEO_CUT_FAILED;
+    *dot = 0;
+    snprintf(jpg[0], sizeof(jpg[0]), "%s%s." REC_packJPG, MEDIA_FILES_DIR, base);
+    char *suffix = strstr(base, VIDEO_CUT_SUFFIX);
+    if (suffix)
+        *suffix = 0;
+    snprintf(label, len, "%s" VIDEO_CUT_SUFFIX, base);
+    for (int i = 2; label_is_used(label, ""); i++)
+        snprintf(label, len, "%s" VIDEO_CUT_SUFFIX "_%d", base, i);
+    snprintf(to, sizeof(to), "%s%s.%s", MEDIA_FILES_DIR, label, dot + 1);
+    snprintf(jpg[1], sizeof(jpg[1]), "%s%s." REC_packJPG, MEDIA_FILES_DIR, label);
+
+    // the start moves back to the last full picture
+    cut_size = (long long)fs_filesize(path) * (end - start + 1000) / length;
+    if (statvfs(MEDIA_FILES_DIR, &card) != 0 || (long long)card.f_bavail * card.f_frsize < cut_size + CUT_SPARE)
+        return VIDEO_CUT_FULL;
+
+    snprintf(cut_part, sizeof(cut_part), "%s.part", to);
+    snprintf(from_ms, sizeof(from_ms), "%u", (unsigned)start);
+    snprintf(to_ms, sizeof(to_ms), "%u", (unsigned)end);
+    char *const args[] = {"cut", (char *)path, to, from_ms, to_ms, NULL};
+    const bool ok = posix_spawn(&pid, CUT_PROGRAM, NULL, NULL, args, environ) == 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    if (!ok) {
+        LOGE("can't cut %s", path);
+        unlink(cut_part); // when it crashed
+    }
+    cut_part[0] = 0;
+    if (!ok || !is_listed_card())
+        return VIDEO_CUT_FAILED;
+    copy_file(jpg[0], jpg[1]);
+    return VIDEO_CUT_OK;
 }
 
 // Only names that the recorder gives, so marked and renamed videos are never found

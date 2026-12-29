@@ -27,13 +27,16 @@ typedef struct {
     int (*progress)(void);      // percent, optional
     void (*cancel)(void);       // optional
     const char *ask, *ask_line; // optional, waits for a press first
+    void (*closed)(void);       // optional, instead of closing the screen
 } menu_work_t;
 
 void menu_work(const menu_work_t *work);
 bool menu_is_working(void);
 
 void menu_open_videos(void);
+void menu_show_video(const char *label); // in the list of videos
 void menu_play(const char *file);
+void menu_cut(const char *file);
 void menu_open_focus(void);
 
 #ifdef __cplusplus

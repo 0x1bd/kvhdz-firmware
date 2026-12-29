@@ -10,6 +10,7 @@ toolchain
 /mkapp/ota_app
 /mkapp/app/app/HDZGOGGLE
 /mkapp/app/app/record/record
+/mkapp/app/app/record/cut
 /mkapp/app/app/record/rtspLive
 /mkapp/app/version
 /out

@@ -27,7 +27,7 @@ typedef enum { LIST,
                ACTIONS,
                CONFIRM } level_t;
 
-static const char *const actions[] = {"Play", "Mark", "Delete"}, *const answers[] = {"Keep", "Delete"};
+static const char *const actions[] = {"Play", "Cut", "Mark", "Delete"}, *const answers[] = {"Keep", "Delete"};
 
 static level_t level;
 static int selected, choice;
@@ -141,15 +141,22 @@ static bool is_marked(const media_file_node_t *video) {
 }
 
 static void video_name(const media_file_node_t *video, char *buf, int len) {
-    const char *s = video->label + (is_marked(video) ? strlen(REC_hotPREFIX) : 0);
+    char s[VIDEO_NAME_LEN], cut[24] = "";
+    snprintf(s, sizeof(s), "%s", video->label + (is_marked(video) ? strlen(REC_hotPREFIX) : 0));
+    char *suffix = strstr(s, VIDEO_CUT_SUFFIX);
+    if (suffix) {
+        const int nth = atoi(suffix + strlen(VIDEO_CUT_SUFFIX) + (suffix[strlen(VIDEO_CUT_SUFFIX)] == '_'));
+        snprintf(cut, sizeof(cut), nth > 1 ? " cut %d" : " cut", nth);
+        *suffix = 0;
+    }
     int year, month, day, hour, min, sec, number, end = 0;
 
     if (sscanf(s, "%4d%2d%2d-%2d%2d%2d%n", &year, &month, &day, &hour, &min, &sec, &end) == 6 && !s[end])
-        snprintf(buf, len, "%d.%d. %02d:%02d", day, month, hour, min);
+        snprintf(buf, len, "%d.%d. %02d:%02d%s", day, month, hour, min, cut);
     else if (sscanf(s, REC_packPREFIX "%d%n", &number, &end) == 1 && !s[end])
-        snprintf(buf, len, "Video %d", number);
+        snprintf(buf, len, "Video %d%s", number, cut);
     else
-        snprintf(buf, len, "%s", s);
+        snprintf(buf, len, "%s%s", s, cut);
 }
 
 static void draw_rows(const spring_t *position, int count, float alpha, void (*name)(int i, char *buf, int len)) {
@@ -173,7 +180,7 @@ static void name_of_video(int i, char *buf, int len) {
 
 static void name_of_choice(int i, char *buf, int len) {
     const char *name = level == CONFIRM ? answers[i] : actions[i];
-    snprintf(buf, len, "%s", level == ACTIONS && i == 1 && is_marked(video_file_get(selected)) ? "Marked" : name);
+    snprintf(buf, len, "%s", level == ACTIONS && i == 2 && is_marked(video_file_get(selected)) ? "Marked" : name);
 }
 
 static bool frame(float dt, bool repaint) {
@@ -255,11 +262,11 @@ static void press(void) {
             spring_snap(&s_list, selected);
         }
         open_level(LIST);
-    } else if (choice == 0) {
+    } else if (choice <= 1) {
         snprintf(path, sizeof(path), "%s%s", MEDIA_FILES_DIR, video_file_get(selected)->filename);
         playing = true;
-        menu_play(path);
-    } else if (choice == 1) {
+        (choice ? menu_cut : menu_play)(path);
+    } else if (choice == 2) {
         snprintf(path, sizeof(path), REC_hotPREFIX "%s", video_file_get(selected)->label);
         if (video_file_mark(selected)) {
             select_by_label(path);
@@ -278,7 +285,7 @@ static void key(menu_key_t key) {
         if (level == LIST)
             select_video(selected + d);
         else
-            choice = LV_CLAMP(0, choice + d, level == ACTIONS ? 2 : 1);
+            choice = LV_CLAMP(0, choice + d, level == ACTIONS ? ARRAY_SIZE(actions) - 1 : 1);
         break;
     case MENU_KEY_PRESS:
         press();
@@ -296,6 +303,12 @@ static void key(menu_key_t key) {
 }
 
 static const menu_screen_t videos_screen = {frame, key};
+
+void menu_show_video(const char *label) {
+    menu_open_videos();
+    select_by_label(label);
+    turned_at -= SETTLE_MS;
+}
 
 void menu_open_videos(void) {
     static bool open_before = false;
