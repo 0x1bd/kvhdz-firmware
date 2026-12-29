@@ -225,10 +225,10 @@ static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
                 if (p[0] <= 19 && p[1] <= 19 && p[2] <= 19)
                     continue;
                 const int gray = LV_MIN(p[0], p[1]), red = LV_MAX(0, p[2] - gray);
-                if (it->color == DRAW_RED || red < 24)
-                    buf[y * SW + x] = 0xFF000000 | p[2] << 16 | p[1] << 8 | p[0];
-                else
-                    buf[y * SW + x] = blend(gray * 0x010101, it->color, LV_MIN(256, red * 256 / 0xE5));
+                uint32_t color = p[2] << 16 | p[1] << 8 | p[0];
+                if (it->color != DRAW_RED && red >= 24)
+                    color = blend(gray * 0x010101, it->color, LV_MIN(256, red * 256 / 0xE5));
+                buf[y * SW + x] = it->alpha < 256 ? blend(background, color, it->alpha) : 0xFF000000 | color;
             }
     } else if (it->fw != it->size * 16 || it->fx % 16 || it->fy % 16) {
         draw_moving_text(it, x1, y1, x2, y2);
@@ -455,6 +455,74 @@ void draw_to(uint32_t *pixels, int x, int y, int w, int h, uint32_t color) {
         memcpy(row, kept, w * 4);
     }
     slot = 0;
+}
+
+// One lightning cut for both halves
+#define SPLIT_LINE 9
+#define SPLIT_WAY  800
+
+static float cut_at(float y, float *slope) {
+    static const float cy[4] = {-40, 346, 374, 760}, cx[4] = {733, 555, 735, 560};
+    const int i = y < cy[1] ? 0 : y < cy[2] ? 1
+                                            : 2;
+    const float s = (cx[i + 1] - cx[i]) / (cy[i + 1] - cy[i]);
+    *slope = fmaxf(1, fabsf(s));
+    return cx[i] + (y - cy[i]) * s;
+}
+
+void draw_split_even(float open) {
+    static uint32_t o[SW];
+    const int way = lroundf(open * open * SPLIT_WAY);
+    for (int y = 0; y < SH; y++) {
+        const uint32_t *from = &buf[y * SW];
+        float slope;
+        const float cut = cut_at(y + .5f, &slope), left = cut - way, right = cut + way, line = SPLIT_LINE * slope * fminf(1, open * 6);
+        const int a1 = LV_CLAMP(0, (int)floorf(left - line - slope), SW), a2 = LV_CLAMP(0, (int)ceilf(left), SW);
+        const int b1 = LV_CLAMP(a2, (int)floorf(right), SW), b2 = LV_CLAMP(b1, (int)ceilf(right + line + slope), SW);
+
+        memcpy(o, from + way, LV_MIN(a1, SW - way) * 4);
+        for (int x = a1; x < a2; x++)
+            o[x] = blend(from[LV_MIN(x + way, SW - 1)], draw_accent, LV_CLAMP(0, (x + .5f - left + line) / slope + .5f, 1) * 256);
+        for (int x = a2; x < b1; x++)
+            o[x] = 0xFF000000;
+        for (int x = b1; x < b2; x++)
+            o[x] = blend(from[LV_MAX(x - way, 0)], draw_accent, LV_CLAMP(0, (right + line - x - .5f) / slope + .5f, 1) * 256);
+        if (b2 < SW)
+            memcpy(o + b2, from + b2 - way, (SW - b2) * 4);
+        ui_flush_row(o, y);
+    }
+    ui_flush_rows_end();
+}
+
+static item_t kept[MAX_ITEMS];
+
+void draw_keep(void) {
+    memcpy(kept, items[!cur_list], sizeof(kept));
+}
+
+void draw_bar_out(float open) {
+    const float light = LV_MAX(0, 1 - open * 1.8f);
+    const item_t *slab = NULL;
+    for (int i = 0; i < MAX_ITEMS && !slab; i++)
+        if (kept[i].kind == SLAB)
+            slab = &kept[i];
+    const int way = lroundf(open * open * (SW - (slab ? slab->x : 0)));
+
+    memcpy(items[cur_list], kept, sizeof(kept));
+    slot = MAX_ITEMS;
+    for (int i = 0; i < MAX_ITEMS; i++) {
+        item_t *it = &items[cur_list][i];
+        const int middle = it->y + it->h / 2;
+        const bool on_slab = slab && it->kind == TEXT && middle >= slab->y && middle < slab->y + slab->h && it->x + it->w > slab->x + 40;
+        if (it->kind == SLAB || on_slab) {
+            it->x += way, it->fx += way * 16;
+        } else {
+            it->alpha *= light;
+            if (it->kind == BAR || it->kind == BOX)
+                it->color = draw_mix(background, it->color, light);
+        }
+    }
+    draw_commit(false, 0, SH);
 }
 
 void draw_split(float q) {

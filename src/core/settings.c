@@ -96,6 +96,7 @@ const setting_t g_setting_defaults = {
         .remember_place = true,
         .hold_goes_back = true,
         .color = 0,
+        .opening = MENU_OPENING_CLASSIC,
     },
     .osd = {
         .orbit = 2,
@@ -532,6 +533,9 @@ void settings_load(void) {
     g_setting.menu.color = ini_getl("menu", "color", g_setting_defaults.menu.color, SETTING_INI);
     if (g_setting.menu.color >= MENU_COLOR_COUNT)
         g_setting.menu.color = 0;
+    g_setting.menu.opening = ini_getl("menu", "opening", g_setting_defaults.menu.opening, SETTING_INI);
+    if (g_setting.menu.opening >= MENU_OPENING_COUNT)
+        g_setting.menu.opening = MENU_OPENING_CLASSIC;
 
     // storage
     g_setting.storage.logging = settings_get_bool("storage", "logging", g_setting_defaults.storage.logging);

@@ -31,6 +31,7 @@
 #include "util/sdcard.h"
 
 #define FPS          ((int)(1000 / UI_REFRESH_MS))
+#define OPENING_MS   250
 #define BASE_Y       412
 #define FLOOR_Y      (BASE_Y - 78)
 #define ROW_H        74
@@ -80,7 +81,7 @@ static spring_t s_slab, s_row, s_item, s_value, s_map, s_open, s_edit, s_bar[MAX
 static spring_t *const springs[] = {&s_slab, &s_row, &s_item, &s_value, &s_map, &s_open, &s_edit};
 
 static bool owns_screen = false, repaint = false, changed = false, moving = false;
-static bool leaving = false, keep_place = false, autoscan = false;
+static bool leaving = false, kept = false, keep_place = false, autoscan = false;
 static double last_frame = 0, next_frame = 0;
 static menu_rows_t strip;
 
@@ -488,7 +489,7 @@ void menu_release(void) {
 
 static void take_screen(void) {
     owns_screen = true;
-    leaving = false;
+    leaving = kept = false;
     load_channels();
     if (!keep_place) {
         cursor = tuned_index();
@@ -634,17 +635,28 @@ void menu_frame(void) {
     if (autoscan)
         follow_autoscan();
 
-    const float open = spring_to(&s_open, leaving, 160, 25);
+    const setting_menu_opening_t opening = g_setting.menu.opening;
+    if (leaving && !kept)
+        draw_keep();
+    kept = leaving;
+    if (opening == MENU_OPENING_CLASSIC)
+        spring_to(&s_open, leaving, 160, 25);
+    else
+        spring_snap(&s_open, leaving ? LV_MIN(1, s_open.p + dt * 1000 / OPENING_MS) : 0);
     const bool go = step(moving ? dt : 1.f / FPS) || changed;
     changed = false;
 
-    if (leaving && open > .8f) {
+    if (leaving && s_open.p > (opening == MENU_OPENING_CLASSIC ? .8f : .99f)) {
         leave();
         return;
     }
     if (go || moving || repaint || ++idle >= FPS / 10) {
         idle = 0;
-        if (leaving) {
+        if (leaving && opening == MENU_OPENING_BAR) {
+            draw_bar_out(s_open.p);
+        } else if (leaving && opening == MENU_OPENING_SPLIT) {
+            draw_split_even(s_open.p);
+        } else if (leaving) {
             draw_split(s_open.p);
         } else {
             draw_scene();
@@ -652,7 +664,7 @@ void menu_frame(void) {
             repaint = false;
         }
     }
-    moving = go;
+    moving = go || leaving;
 }
 
 int menu_frame_wait_us(void) {

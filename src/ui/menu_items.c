@@ -253,6 +253,7 @@ static const menu_item_t customization[] = {
     {ACTION("Name", type_name), .text = text_name},
     {CHOICE("OSD color", osd.color, "osd", "color", OSD_COLOR_NAMES), .sample = osd_colors},
     {CHOICE("Menu color", menu.color, "menu", "color", MENU_COLOR_NAMES), .changed = apply_menu_color},
+    {CHOICE("Opening", menu.opening, "menu", "opening", "Classic", "Split", "Bar")},
 };
 
 static const menu_item_t goggles[] = {

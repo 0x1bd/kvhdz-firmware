@@ -250,10 +250,18 @@ typedef struct {
     uint8_t no_dial; // 1=disable turning channels under video mode
 } ease_use_t;
 
+typedef enum {
+    MENU_OPENING_CLASSIC,
+    MENU_OPENING_SPLIT,
+    MENU_OPENING_BAR,
+    MENU_OPENING_COUNT,
+} setting_menu_opening_t;
+
 typedef struct {
     bool remember_place; // open lists where they were left
     bool hold_goes_back; // holding the dial, instead of flying
     uint8_t color;       // of menu_colors
+    uint8_t opening;     // the animation before the video
 } setting_menu_t;
 
 typedef enum {
