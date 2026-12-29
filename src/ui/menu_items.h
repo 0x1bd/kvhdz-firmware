@@ -44,6 +44,8 @@ typedef struct menu_item {
     app_state_t state;
     int lines; // of the list over the live video
 
+    const uint32_t *sample; // colors of the options, shown as an OSD
+
     bool (*shown)(void);
     void (*changed)(void);
     void (*saved)(void);

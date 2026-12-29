@@ -19,6 +19,7 @@
 #include "driver/nct75.h"
 #include "driver/rtc.h"
 #include "driver/rtc6715.h"
+#include "ui/menu_colors.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_hud.h"
 #include "ui/menu_view.h"
@@ -69,6 +70,10 @@ static hud_item_t *add(hud_t *hud, osd_goggle_element_e element, hud_kind_t kind
     return item;
 }
 
+static uint32_t normal(void) {
+    return osd_colors[g_setting.osd.color];
+}
+
 static int signal_level(void) {
     static int shown = 0;
     const float level = rtc6715.quality * 5;
@@ -80,12 +85,12 @@ static int signal_level(void) {
 }
 
 static uint32_t signal_color(int percent) {
-    static const uint32_t colors[] = {DRAW_WHITE, 0xFF8000, ALERT};
+    const uint32_t colors[] = {normal(), 0xFF8000, ALERT};
     static int weak = 0;
     const int now = percent <= 20 ? 2 : percent <= 40 ? 1 : 0;
     const int before = percent <= 30 ? 2 : percent <= 50 ? 1 : 0; // doesn't flicker between two colors
     weak = LV_CLAMP(now, weak, before);
-    return g_setting.osd.signal_colors ? colors[weak] : DRAW_WHITE;
+    return g_setting.osd.signal_colors ? colors[weak] : normal();
 }
 
 static void add_battery(hud_t *hud, bool visible, bool warn) {
@@ -100,7 +105,7 @@ static void add_battery(hud_t *hud, bool visible, bool warn) {
     if (warn)
         add(hud, OSD_GOGGLE_BATTERY_LOW, HUD_TEXT, ALERT, "Low battery %s", volt)->changing = true;
     else if (visible && wanted(OSD_GOGGLE_BATTERY_VOLTAGE, true))
-        add(hud, OSD_GOGGLE_BATTERY_VOLTAGE, HUD_TEXT, battery_is_low() ? ALERT : battery_get_color(DRAW_WHITE), "%s", volt)->changing = true;
+        add(hud, OSD_GOGGLE_BATTERY_VOLTAGE, HUD_TEXT, battery_is_low() ? ALERT : battery_get_color(normal()), "%s", volt)->changing = true;
 }
 
 static void add_recording(hud_t *hud) {
@@ -115,11 +120,11 @@ static void add_recording(hud_t *hud) {
         return;
     const int s = dvr_is_recording ? lv_tick_elaps(since) / 1000 : 0;
     if (no_card)
-        add(hud, OSD_GOGGLE_SD_REC, HUD_TEXT, DRAW_WHITE, "No SD");
+        add(hud, OSD_GOGGLE_SD_REC, HUD_TEXT, normal(), "No SD");
     else if (s < 3600)
-        add(hud, OSD_GOGGLE_SD_REC, HUD_RECORDING, DRAW_WHITE, "%d:%02d", s / 60, s % 60)->changing = true;
+        add(hud, OSD_GOGGLE_SD_REC, HUD_RECORDING, normal(), "%d:%02d", s / 60, s % 60)->changing = true;
     else
-        add(hud, OSD_GOGGLE_SD_REC, HUD_RECORDING, DRAW_WHITE, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)->changing = true;
+        add(hud, OSD_GOGGLE_SD_REC, HUD_RECORDING, normal(), "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)->changing = true;
 }
 
 static void add_reception(hud_t *hud, bool hdzero, bool analog) {
@@ -148,8 +153,8 @@ static void add_reception(hud_t *hud, bool hdzero, bool analog) {
             level[bars++] = rx_status[i / 2].rx_valid ? RSSI2Ant(rx_status[i / 2].rx_rssi[!(i % 2)]) - 1 : 0;
     }
     if (bars) {
-        hud_item_t *item = add(hud, OSD_GOGGLE_ANT0, HUD_ANTENNAS, DRAW_WHITE, "%s", "");
-        item->color = any ? DRAW_WHITE : HIDDEN;
+        hud_item_t *item = add(hud, OSD_GOGGLE_ANT0, HUD_ANTENNAS, normal(), "%s", "");
+        item->color = any ? normal() : HIDDEN;
         item->bars = bars;
         memcpy(item->level, level, bars * sizeof(level[0]));
     }
@@ -157,7 +162,7 @@ static void add_reception(hud_t *hud, bool hdzero, bool analog) {
     const bool has_temp = hdzero && vtxTempInfo & 0x80;
     if (wanted(OSD_GOGGLE_VTX_TEMP, has_temp)) {
         const int heat = has_temp ? LV_CLAMP(1, vtxTempInfo & 0xF, 8) : 1;
-        const uint32_t color = heat == 8 ? ALERT : heat == 7 ? 0xFF8000 : DRAW_WHITE;
+        const uint32_t color = heat == 8 ? ALERT : heat == 7 ? 0xFF8000 : normal();
         add(hud, OSD_GOGGLE_VTX_TEMP, HUD_TEXT, color, "VTX %d", heat);
     }
 }
@@ -169,9 +174,9 @@ static void add_clock(hud_t *hud) {
     if (seconds && seconds != strchr(time, ':'))
         *seconds = 0;
     if (wanted(OSD_GOGGLE_CLOCK_TIME, true))
-        add(hud, OSD_GOGGLE_CLOCK_TIME, HUD_TEXT, DRAW_WHITE, format[0] && format[0] != ' ' ? "%s %s" : "%s", time, format);
+        add(hud, OSD_GOGGLE_CLOCK_TIME, HUD_TEXT, normal(), format[0] && format[0] != ' ' ? "%s %s" : "%s", time, format);
     if (wanted(OSD_GOGGLE_CLOCK_DATE, true))
-        add(hud, OSD_GOGGLE_CLOCK_DATE, HUD_TEXT, DRAW_WHITE, "%s", date);
+        add(hud, OSD_GOGGLE_CLOCK_DATE, HUD_TEXT, normal(), "%s", date);
 }
 
 static void collect(hud_t *hud) {
@@ -187,10 +192,13 @@ static void collect(hud_t *hud) {
         hud->scale = LV_MIN(hud->scale, HDZERO_SCALE);
 
     if (channel_osd_mode & 0x80)
-        menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "To %s?", channel2str(hdzero, g_setting.source.hdzero_band, channel_osd_mode & 0x7F));
+        menu_hud_item(hud, HUD_TEXT, normal(), "To %s?", channel2str(hdzero, g_setting.source.hdzero_band, channel_osd_mode & 0x7F));
     else if (visible && (hdzero || analog) && wanted(OSD_GOGGLE_CHANNEL, true))
-        add(hud, OSD_GOGGLE_CHANNEL, HUD_TEXT, DRAW_WHITE, "%s",
+        add(hud, OSD_GOGGLE_CHANNEL, HUD_TEXT, normal(), "%s",
             channel2str(hdzero, g_setting.source.hdzero_band, (hdzero ? g_setting.scan.channel : g_setting.source.analog_channel) & 0x7F));
+
+    if (visible && g_setting.osd.name[0])
+        menu_hud_item(hud, HUD_TEXT, normal(), "%s", g_setting.osd.name);
 
     const bool low = battery_is_low() && g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
     add_battery(hud, visible, wanted(OSD_GOGGLE_BATTERY_LOW, low));
@@ -198,12 +206,12 @@ static void collect(hud_t *hud) {
         add_recording(hud);
         add_reception(hud, hdzero, analog);
         if (wanted(OSD_GOGGLE_LATENCY_LOCK, g_latency_locked))
-            add(hud, OSD_GOGGLE_LATENCY_LOCK, HUD_TEXT, DRAW_WHITE, "Locked");
+            add(hud, OSD_GOGGLE_LATENCY_LOCK, HUD_TEXT, normal(), "Locked");
         if (wanted(OSD_GOGGLE_TOPFAN_SPEED, true))
-            add(hud, OSD_GOGGLE_TOPFAN_SPEED, HUD_TEXT, DRAW_WHITE, "Fan %d", fan_speed.top);
+            add(hud, OSD_GOGGLE_TOPFAN_SPEED, HUD_TEXT, normal(), "Fan %d", fan_speed.top);
         add_clock(hud);
         if (g_setting.storage.selftest && wanted(OSD_GOGGLE_TEMP_TOP, true))
-            menu_hud_item(hud, HUD_TEXT, DRAW_WHITE, "T:%d-%d", fan_speed.top, g_temperature.top / 10);
+            menu_hud_item(hud, HUD_TEXT, normal(), "T:%d-%d", fan_speed.top, g_temperature.top / 10);
     }
     if (wanted(OSD_GOGGLE_VRX_TEMP, g_temperature.is_overheat))
         add(hud, OSD_GOGGLE_VRX_TEMP, HUD_TEXT, ALERT, "Goggles too hot");

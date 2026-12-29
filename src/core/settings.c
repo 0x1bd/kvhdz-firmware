@@ -413,6 +413,10 @@ void settings_load(void) {
     g_setting.osd.signal_bar = ini_getl("osd", "signal_bar", g_setting_defaults.osd.signal_bar, SETTING_INI);
     g_setting.osd.signal_colors = ini_getl("osd", "signal_colors", g_setting_defaults.osd.signal_colors, SETTING_INI);
     g_setting.osd.size = ini_getl("osd", "size", g_setting_defaults.osd.size, SETTING_INI);
+    g_setting.osd.color = ini_getl("osd", "color", g_setting_defaults.osd.color, SETTING_INI);
+    if (g_setting.osd.color < 0 || g_setting.osd.color >= OSD_COLOR_COUNT)
+        g_setting.osd.color = 0;
+    ini_gets("osd", "name", g_setting_defaults.osd.name, g_setting.osd.name, sizeof(g_setting.osd.name), SETTING_INI);
     g_setting.osd.row.mode_4_3.x = ini_getl("osd", "element_row_pos_4_3_x", row->mode_4_3.x, SETTING_INI);
     g_setting.osd.row.mode_4_3.y = ini_getl("osd", "element_row_pos_4_3_y", row->mode_4_3.y, SETTING_INI);
     g_setting.osd.row.mode_16_9.x = ini_getl("osd", "element_row_pos_16_9_x", row->mode_16_9.x, SETTING_INI);

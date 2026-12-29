@@ -10,6 +10,9 @@ typedef void menu_text_t(char *buf, int len, int value);
 
 void reset_picture(void);
 
+void type_name(void);
+void text_name(char *buf, int len, int value);
+
 bool card_is_mounted(void);
 bool card_is_inserted(void);
 void delete_videos(void);

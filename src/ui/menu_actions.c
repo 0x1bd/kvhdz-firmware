@@ -51,6 +51,18 @@ void reset_picture(void) {
         picture_apply(analog);
 }
 
+static void save_name(void) {
+    ini_puts("osd", "name", g_setting.osd.name, SETTING_INI);
+}
+
+void type_name(void) {
+    menu_type(&(menu_keyboard_t){"Name", g_setting.osd.name, OSD_NAME_MAX, save_name});
+}
+
+void text_name(char *buf, int len, int value) {
+    snprintf(buf, len, "%s", g_setting.osd.name[0] ? g_setting.osd.name : "None");
+}
+
 bool card_is_mounted(void) {
     return g_sdcard_enable && !sdcard_is_repairing() && !sdcard_is_locked();
 }

@@ -191,6 +191,8 @@ typedef enum {
     OSD_GOGGLE_NUM,
 } osd_goggle_element_e;
 
+#define OSD_NAME_MAX 12
+
 typedef struct {
     int orbit;
     setting_osd_embedded_mode_t embedded_mode;
@@ -201,6 +203,8 @@ typedef struct {
     int size;                                   // 0 to 2
     int signal_bar;
     int signal_colors;
+    int color; // of osd_colors
+    char name[OSD_NAME_MAX + 1];
 } setting_osd_t;
 
 typedef struct {

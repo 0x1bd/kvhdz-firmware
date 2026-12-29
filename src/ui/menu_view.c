@@ -319,6 +319,14 @@ static void draw_items(float hidden) {
     }
 }
 
+static void draw_sample(uint32_t color) {
+    char volt[32], text[48];
+    battery_get_voltage_str(volt);
+    const char *channel = channel_count ? channels[tuned_index()].name : "";
+    snprintf(text, sizeof(text), "%s  %s  %s", channel, volt, g_setting.osd.name);
+    draw_text(520, BASE_Y + ROW_H + 24, draw_text_fit(text, 52, 560), color, false, LV_CLAMP(0, s_edit.p, 1), "%s", text);
+}
+
 static void draw_value(const menu_item_t *m) {
     const bool number = m->type == MENU_NUMBER;
     const float value = spring_to(&s_value, menu_item_get(m), SPRING_TEXT);
@@ -332,6 +340,8 @@ static void draw_value(const menu_item_t *m) {
         draw_text(1240, BASE_Y + (small ? 8 : 20), small ? 92 : 120, DRAW_WHITE, true, 1, "%s", text);
         return;
     }
+    if (m->sample)
+        draw_sample(m->sample[menu_item_get(m)]);
     const char *const *options = menu_item_options(m);
     const int size = option_size(m);
     for (int i = 0; options[i]; i++) {

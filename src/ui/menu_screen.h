@@ -33,6 +33,15 @@ typedef struct {
 void menu_work(const menu_work_t *work);
 bool menu_is_working(void);
 
+typedef struct {
+    const char *title; // shown while there is no text
+    char *text;        // has room for max + 1
+    int max;
+    void (*saved)(void);
+} menu_keyboard_t;
+
+void menu_type(const menu_keyboard_t *keyboard);
+
 void menu_open_videos(void);
 void menu_show_video(const char *label); // in the list of videos
 void menu_play(const char *file);

@@ -249,6 +249,12 @@ static const menu_item_t head_tracker[] = {
     {ACTION("Alarm angle", ht_set_alarm_angle), .text = text_alarm_angle},
 };
 
+static const menu_item_t customization[] = {
+    {ACTION("Name", type_name), .text = text_name},
+    {CHOICE("OSD color", osd.color, "osd", "color", OSD_COLOR_NAMES), .sample = osd_colors},
+    {CHOICE("Menu color", menu.color, "menu", "color", MENU_COLOR_NAMES), .changed = apply_menu_color},
+};
+
 static const menu_item_t goggles[] = {
     {NUMBER("Screen", image.oled, "image", "oled", MIN_SCREEN_BRIGHTNESS, MAX_SCREEN_BRIGHTNESS, 1), .changed = apply_screen},
     {CHOICE("Screen off", image.auto_off, "image", "auto_off", "1 min", "3 min", "5 min", "7 min", "Never")},
@@ -258,7 +264,7 @@ static const menu_item_t goggles[] = {
     {LIST("Buttons", buttons)},
     {LIST("Head tracker", head_tracker), .text = text_head_tracker},
     {ACTION("Focus", menu_open_focus)},
-    {CHOICE("Color", menu.color, "menu", "color", MENU_COLOR_NAMES), .changed = apply_menu_color},
+    {LIST("Customization", customization)},
 };
 
 static const menu_item_t info[] = {
