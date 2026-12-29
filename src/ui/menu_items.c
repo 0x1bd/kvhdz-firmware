@@ -23,6 +23,8 @@
 #include "driver/screen.h"
 #include "driver/tp2825.h"
 #include "ui/menu_actions.h"
+#include "ui/menu_colors.h"
+#include "ui/menu_draw.h"
 #include "ui/menu_screen.h"
 #include "ui/menu_view.h"
 #include "ui/page_common.h"
@@ -82,6 +84,7 @@ static bool has_live_video(void) { return !menu_is_live() && g_source_info.sourc
 static bool analog_menu(void) { return is_analog() && !menu_is_live(); }
 static bool digital_menu(void) { return is_digital() && !menu_is_live(); }
 
+static void apply_menu_color(void) { draw_accent = menu_colors[g_setting.menu.color]; }
 static void apply_screen(void) { screen.brightness(g_setting.image.oled); }
 static void apply_fan(void) { fans_top_setspeed(g_setting.fans.top_speed); }
 static void apply_side_fans(void) { g_setting.fans.right_speed = g_setting.fans.left_speed; }
@@ -255,6 +258,7 @@ static const menu_item_t goggles[] = {
     {LIST("Buttons", buttons)},
     {LIST("Head tracker", head_tracker), .text = text_head_tracker},
     {ACTION("Focus", menu_open_focus)},
+    {CHOICE("Color", menu.color, "menu", "color", MENU_COLOR_NAMES), .changed = apply_menu_color},
 };
 
 static const menu_item_t info[] = {

@@ -19,6 +19,7 @@
 #include "core/sdcard_tools.h"
 #include "core/settings.h"
 #include "core/source.h"
+#include "ui/menu_colors.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_editor.h"
 #include "ui/menu_items.h"
@@ -274,7 +275,7 @@ static void draw_map(float tip) {
         const uint32_t color = i == tuned ? DRAW_WHITE : v > .3f ? DRAW_LIGHT
                                                                  : DRAW_TICK;
 
-        draw_bar(x, FLOOR_Y - 7 - LV_MAX(0, h), h < 1 ? FLOOR_Y - 7 : FLOOR_Y - 7 + at * 19, thick + at * 5, draw_mix(color, DRAW_RED, at));
+        draw_bar(x, FLOOR_Y - 7 - LV_MAX(0, h), h < 1 ? FLOOR_Y - 7 : FLOOR_Y - 7 + at * 19, thick + at * 5, draw_mix(color, draw_accent, at));
     }
 }
 
@@ -285,7 +286,7 @@ static void draw_scale(const menu_item_t *m, float tip) {
         draw_bar(x, FLOOR_Y - 23 - hump(x - tip, 70) * 26, FLOOR_Y - 7, ticks > 40 ? 3.5f : 8, DRAW_TICK);
     }
     draw_bar(scale_x(m, value_before), FLOOR_Y - 85, FLOOR_Y - 7, ticks > 40 ? 3.5f : 8, DRAW_WHITE);
-    draw_bar(tip, FLOOR_Y - 112, FLOOR_Y + 12, 14, DRAW_RED);
+    draw_bar(tip, FLOOR_Y - 112, FLOOR_Y + 12, 14, draw_accent);
 }
 
 static void draw_items(float hidden) {
@@ -459,6 +460,7 @@ void menu_open_screen(const menu_screen_t *s) {
 }
 
 void menu_init(void) {
+    draw_accent = menu_colors[g_setting.menu.color];
     battery_init();
     g_battery.offset = g_setting.power.calibration_offset;
     input_actions_apply();

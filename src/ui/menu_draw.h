@@ -17,6 +17,8 @@ extern "C" {
 #define DRAW_SLAB_H 112
 #define DRAW_HEIGHT 720
 
+extern uint32_t draw_accent; // the color that was chosen, DRAW_RED is for warnings
+
 // Every element has a fixed slot, only slots that differ from the last picture are repainted.
 void draw_slot(int slot);
 void draw_background(uint32_t color);

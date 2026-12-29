@@ -28,6 +28,7 @@ LV_IMG_DECLARE(img_logo);
 static uint32_t buf[SW * SH];
 static uint32_t background = 0xFF000000;
 static bool over_video = false;
+uint32_t draw_accent = DRAW_RED;
 
 void draw_background(uint32_t color) {
     background = 0xFF000000 | color;
@@ -221,8 +222,13 @@ static void draw_item(const item_t *it, int cx, int cy, int cx2, int cy2) {
         for (int y = y1; y < y2; y++)
             for (int x = x1; x < x2; x++) {
                 const uint8_t *p = &img_logo.data[((y - it->y) * it->w + x - it->x) * 4];
-                if (p[0] > 19 || p[1] > 19 || p[2] > 19)
+                if (p[0] <= 19 && p[1] <= 19 && p[2] <= 19)
+                    continue;
+                const int gray = LV_MIN(p[0], p[1]), red = LV_MAX(0, p[2] - gray);
+                if (it->color == DRAW_RED || red < 24)
                     buf[y * SW + x] = 0xFF000000 | p[2] << 16 | p[1] << 8 | p[0];
+                else
+                    buf[y * SW + x] = blend(gray * 0x010101, it->color, LV_MIN(256, red * 256 / 0xE5));
             }
     } else if (it->fw != it->size * 16 || it->fx % 16 || it->fy % 16) {
         draw_moving_text(it, x1, y1, x2, y2);
@@ -306,7 +312,7 @@ void draw_bar(float mid, float top, float bottom, float w, uint32_t c) {
 }
 
 void draw_slab(float x, int y) {
-    item_t *i = put(SLAB, (int)x - 1, y, SW - (int)x + 1, DRAW_SLAB_H, DRAW_RED);
+    item_t *i = put(SLAB, (int)x - 1, y, SW - (int)x + 1, DRAW_SLAB_H, draw_accent);
     i->fx = (int)(x * 16);
 }
 
@@ -320,7 +326,7 @@ void draw_image(const uint32_t *pixels, int serial, int x, int y, int w, int h, 
 }
 
 void draw_logo(void) {
-    put(LOGO, 24, 16, img_logo.header.w, img_logo.header.h, 0);
+    put(LOGO, 24, 16, img_logo.header.w, img_logo.header.h, draw_accent);
 }
 
 float draw_text_fit(const char *text, float size, int width) {
@@ -398,7 +404,7 @@ void draw_commit(bool all, int top, int bottom) {
     for (int i = 0; i < MAX_ITEMS && !all; i++) {
         if (!memcmp(&n[i], &o[i], sizeof(item_t)))
             continue;
-        if (n[i].kind == SLAB && o[i].kind == SLAB && n[i].y == o[i].y) {
+        if (n[i].kind == SLAB && o[i].kind == SLAB && n[i].y == o[i].y && n[i].color == o[i].color) {
             int a = LV_MIN(n[i].x, o[i].x), b = LV_MAX(n[i].x, o[i].x);
             mark(a, n[i].y, b - a + 50, n[i].h);
             continue;
@@ -474,7 +480,7 @@ void draw_split(float q) {
         for (int x = LV_MAX(0, le - 10); x < le; x++)
             o[x] = 0xFF000000 | DRAW_LIGHT;
         for (int x = rs; x < LV_MIN(SW, rs + 10); x++)
-            o[x] = 0xFF000000 | DRAW_RED;
+            o[x] = 0xFF000000 | draw_accent;
         ui_flush_row(o, y);
     }
     ui_flush_rows_end();

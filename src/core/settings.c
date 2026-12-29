@@ -12,6 +12,7 @@
 #include "core/self_test.h"
 #include "driver/tp2825.h"
 #include "lang/language.h"
+#include "ui/menu_colors.h"
 #include "ui/page_common.h"
 #include "core/scan.h"
 #include "util/filesystem.h"
@@ -94,6 +95,7 @@ const setting_t g_setting_defaults = {
     .menu = {
         .remember_place = true,
         .hold_goes_back = true,
+        .color = 0,
     },
     .osd = {
         .orbit = 2,
@@ -523,6 +525,9 @@ void settings_load(void) {
     // menu
     g_setting.menu.remember_place = settings_get_bool("menu", "remember_place", g_setting_defaults.menu.remember_place);
     g_setting.menu.hold_goes_back = settings_get_bool("menu", "hold_goes_back", g_setting_defaults.menu.hold_goes_back);
+    g_setting.menu.color = ini_getl("menu", "color", g_setting_defaults.menu.color, SETTING_INI);
+    if (g_setting.menu.color >= MENU_COLOR_COUNT)
+        g_setting.menu.color = 0;
 
     // storage
     g_setting.storage.logging = settings_get_bool("storage", "logging", g_setting_defaults.storage.logging);

@@ -187,7 +187,7 @@ static void draw_rows(const spring_t *position, int count, float alpha, void (*n
             continue;
         }
         name(i, text, sizeof(text));
-        const uint32_t color = away < .5f ? DRAW_WHITE : level == PICK && picked[i] ? DRAW_RED
+        const uint32_t color = away < .5f ? DRAW_WHITE : level == PICK && picked[i] ? draw_accent
                                                                                     : DRAW_LIGHT;
         draw_text(80, y, draw_text_fit(text, 92 - away * 40, 490), color, false, alpha * LV_CLAMP(0, 2 * (4 - fabsf(d)), 1), "%s", text);
     }
@@ -255,7 +255,7 @@ static bool frame(float dt, bool repaint) {
     draw_slot(18);
     draw_text(PIC_X, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, false, 1, "%d MB", asks_several ? size : video->size);
     if (level == PICK && picked[selected])
-        draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, DRAW_RED, true, 1, "Selected");
+        draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, draw_accent, true, 1, "Selected");
     else
         draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, true, !asks_several && (is_marked(video) || video->star), "%s", is_marked(video) ? "Marked" : "With marks");
     if (level == PICK)

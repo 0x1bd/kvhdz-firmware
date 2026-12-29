@@ -143,7 +143,7 @@ static void draw_controls(uint32_t position) {
         draw_text_outlined(80, LINE_Y - 90, 52, DRAW_WHITE, false, mode == CUT_START ? "Press where it starts" : "Press where it ends");
     for (int i = 0; i < star_count; i++)
         draw_line(time_x(stars[i]), LINE_Y - 52, LINE_Y, 6, DRAW_WHITE);
-    draw_line(x, LINE_Y - 72, LINE_Y + 12, 12, DRAW_RED);
+    draw_line(x, LINE_Y - 72, LINE_Y + 12, 12, draw_accent);
     draw_time(80, false, position);
     draw_time(1240, true, length);
     if (!playing)
