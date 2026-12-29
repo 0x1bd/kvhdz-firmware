@@ -32,6 +32,16 @@ static uint8_t uart3_rptr, uart3_wptr;
 static pthread_t tid;
 static volatile int stopping = false;
 
+// disable_esp32() waits for this thread and often holds the lock
+bool esp32_lock_menu(void) {
+    while (pthread_mutex_trylock(&lvgl_mutex)) {
+        if (stopping)
+            return false;
+        usleep(1000);
+    }
+    return true;
+}
+
 static void *pthread_recv_esp32(void *arg) {
     int i, len = 0;
     uint8_t buffer[128];
@@ -125,7 +135,7 @@ void esp32_rx() {
         bool processed = esp32_handler_process_byte(ch);
         if (!processed)
             buffer[i++] = ch;
-        if ((processed && i > 0) || buffer[i - 1] == '\n' || i == 80) {
+        if (i > 0 && (processed || buffer[i - 1] == '\n' || i == 80)) {
             buffer[i - 1] = 0;
             LOGD("[ESP] %s", buffer);
             i = 0;

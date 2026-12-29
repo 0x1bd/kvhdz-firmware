@@ -28,6 +28,7 @@
 #include "core/settings.h"
 #include "driver/beep.h"
 #include "driver/dm5680.h"
+#include "driver/esp32.h"
 #include "driver/hardware.h"
 #include "driver/rtc.h"
 #include "driver/uart.h"
@@ -120,7 +121,8 @@ static void change_channel_hdzero(uint8_t const index) {
     setting_sources_hdzero_band_t const band = index >= 5 * 8 ? SETTING_SOURCES_HDZERO_BAND_LOWBAND : SETTING_SOURCES_HDZERO_BAND_RACEBAND;
     if (g_setting.source.hdzero_band != band || (g_setting.scan.channel & 0xF) != channel || g_app_state != APP_STATE_VIDEO) {
         beep();
-        pthread_mutex_lock(&lvgl_mutex);
+        if (!esp32_lock_menu())
+            return;
         g_setting.source.hdzero_band = band;
         g_setting.scan.channel = channel;
         ini_putl("source", "hdzero_band", band, SETTING_INI);
@@ -138,9 +140,10 @@ static void change_channel_analog(uint8_t const channel) {
         return;
     }
     if (g_setting.source.analog_channel != channel || g_app_state != APP_STATE_VIDEO) {
-        g_setting.source.analog_channel = channel;
         beep();
-        pthread_mutex_lock(&lvgl_mutex);
+        if (!esp32_lock_menu())
+            return;
+        g_setting.source.analog_channel = channel;
         dvr_cmd(DVR_STOP);
         app_switch_to_analog(0);
         app_state_push(APP_STATE_VIDEO);
@@ -465,12 +468,15 @@ void msp_send_packet(uint16_t function, mspPacketType_e type, uint16_t payload_s
     uint8_t buffer[16] = {'$', 'X', type, 0x00, function & 0xFF, function >> 8, payload_size & 0xFF, payload_size >> 8};
     memcpy(buffer + 8, payload, payload_size);
     uint8_t crc = 0;
-    while (!sem_trywait(&response_semaphore))
-        ;
+    // head tracking sends all the time and must not throw away the answer to this
+    if (function == MSP_SET_MODE) {
+        while (!sem_trywait(&response_semaphore))
+            ;
+        response_packet.function = 0;
+    }
     for (int i = 3; i < payload_size + 8; i++)
         crc = msp_crc8_dvb_s2(crc, buffer[i]);
     buffer[payload_size + 8] = crc;
-    response_packet.function = 0;
     uart_write(fd_esp32, buffer, payload_size + 9);
 }
 

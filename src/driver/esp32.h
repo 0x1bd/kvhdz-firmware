@@ -5,6 +5,7 @@ extern "C" {
 #endif
 
 #include "esp_loader.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 void esp32_init();
@@ -12,6 +13,7 @@ void enable_esp32();
 void disable_esp32();
 void esp32_tx(uint8_t *cmd, uint8_t cmd_len);
 void esp32_rx();
+bool esp32_lock_menu(void); // for the thread that receives, false when it has to stop
 
 // Functions that need to be implemented by the serial handler connected to the ESP32
 void esp32_handler_set_uart(uint32_t fd_uart);
