@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include <log/log.h>
+#include <minIni.h>
 
 #include "core/app_state.h"
 #include "core/battery.h"
@@ -109,26 +110,21 @@ static uint8_t channel_index() {
     return hdz_ch2index(g_setting.source.hdzero_band, g_setting.scan.channel);
 }
 
-static uint8_t hdz_index2ch(uint8_t index) {
-    uint8_t chan;
-
-    if (index < 48)
-        chan = hdzero_channel_map[index];
-    else
-        chan = 0;
-
-    return chan;
-}
-
-static void channel_channel_hdzero(uint8_t const channel) {
-    if (channel == 0 || channel > HDZERO_CHANNEL_NUM) {
-        LOGE("Invalid HDZero channel %d", channel);
+// index is the position in freq_table
+static void change_channel_hdzero(uint8_t const index) {
+    uint8_t const channel = index < ANALOG_CHANNEL_NUM ? hdzero_channel_map[index] : 0;
+    if (channel == 0) {
+        LOGE("Invalid HDZero channel index %d", index);
         return;
     }
-    if ((g_setting.scan.channel & 0xF) != channel || g_app_state != APP_STATE_VIDEO) {
-        g_setting.scan.channel = channel;
+    setting_sources_hdzero_band_t const band = index >= 5 * 8 ? SETTING_SOURCES_HDZERO_BAND_LOWBAND : SETTING_SOURCES_HDZERO_BAND_RACEBAND;
+    if (g_setting.source.hdzero_band != band || (g_setting.scan.channel & 0xF) != channel || g_app_state != APP_STATE_VIDEO) {
         beep();
         pthread_mutex_lock(&lvgl_mutex);
+        g_setting.source.hdzero_band = band;
+        g_setting.scan.channel = channel;
+        ini_putl("source", "hdzero_band", band, SETTING_INI);
+        ini_putl("scan", "channel", channel, SETTING_INI);
         dvr_cmd(DVR_STOP);
         app_switch_to_hdzero(true);
         app_state_push(APP_STATE_VIDEO);
@@ -306,7 +302,7 @@ void msp_process_packet() {
         case MSP_SET_BAND_CHAN: {
             uint8_t const chan = packet.payload[0];
             if (g_source_info.source == SOURCE_HDZERO) {
-                channel_channel_hdzero(hdz_index2ch(chan));
+                change_channel_hdzero(chan);
             } else {
 #if defined(HDZBOXPRO) || defined(HDZGOGGLE2)
                 if (g_source_info.source == SOURCE_AV_MODULE) {
@@ -332,12 +328,7 @@ void msp_process_packet() {
                 break;
             }
             if (g_source_info.source == SOURCE_HDZERO) {
-                uint8_t const new_ch = hdzero_channel_map[freq_index];
-                if (new_ch == 0) {
-                    LOGE("Invalid HDZero channel for frequency %d", freq);
-                    break;
-                }
-                channel_channel_hdzero(new_ch);
+                change_channel_hdzero(freq_index);
             } else if (g_source_info.source == SOURCE_AV_MODULE) {
                 change_channel_analog(freq_index + 1);
             }
