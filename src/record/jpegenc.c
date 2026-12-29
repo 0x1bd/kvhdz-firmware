@@ -705,5 +705,13 @@ int jpegenc_takePicture(JpegEncIO_t* io, JpegEncConfig_t* config, int32_t s32Mil
     memcpy(&jenc->config, config, sizeof(JpegEncConfig_t));
     jenc->s32Timeout = s32Millisec;
 
-    return pthread_create(&jenc->threadId, NULL, jpegenc_frameProc, jenc);
+    pthread_t thread; // it frees jenc
+    const int ret = pthread_create(&thread, NULL, jpegenc_frameProc, jenc);
+    if( ret == 0 ) {
+        pthread_detach(thread);
+    }
+    else {
+        jpegenc_free(jenc);
+    }
+    return ret;
 }

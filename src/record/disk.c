@@ -301,6 +301,7 @@ int disk_countMovies(char* sPath, char* sPrefix, char* sExts[], int nExts, int n
         }
 #endif
     }
+    closedir(dp);
 
     return nIndexMax;
 }

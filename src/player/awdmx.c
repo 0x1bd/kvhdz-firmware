@@ -232,6 +232,7 @@ void awdmx_close(AwdmxContext_t *dmxCtx) {
     }
 
     if (dmxCtx->srcFd < 0) {
+        free(dmxCtx);
         return;
     }
 

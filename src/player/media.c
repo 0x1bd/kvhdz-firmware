@@ -213,8 +213,10 @@ media_t *media_instantiate(char *filename, notify_cb_t notify) {
         return NULL;
 
     media_t *media = calloc(1, sizeof(media_t));
-    if (!media)
+    if (!media) {
+        free(playCtx);
         return NULL;
+    }
     media->context = playCtx;
     media->notify = notify;
 
@@ -280,16 +282,19 @@ media_t *media_instantiate(char *filename, notify_cb_t notify) {
     ret = pthread_create(&pid, NULL, thread_media, (void *)media);
     if (ret) {
         LOGE("create thread media failed, exit");
-        return NULL;
+        goto failed;
     }
     media->pid = pid;
     return media;
 failed:
-    adec2ao_deinitSys(playCtx->aa);
+    if (playCtx->aa)
+        adec2ao_deinitSys(playCtx->aa);
     vdec2vo_deinitSys(playCtx->vv);
     awdmx_close(playCtx->dmx);
+    free(playCtx->vv);
     pthread_mutex_destroy(&playCtx->mutex);
     free(playCtx);
+    free(media);
     LOGD("exit done");
 
     return NULL;
@@ -305,6 +310,7 @@ void media_exit(media_t *media) {
     adec2ao_deinitSys(playCtx->aa);
     vdec2vo_deinitSys(playCtx->vv);
     awdmx_close(playCtx->dmx);
+    free(playCtx->vv); // the demuxer can still use it until here
     pthread_mutex_destroy(&playCtx->mutex);
     free(media->context);
     free(media);

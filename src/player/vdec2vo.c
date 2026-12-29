@@ -275,6 +275,7 @@ static void vdec2vo_destroy(Vdec2VoContext_t *vvCtx) {
     }
     if (vvCtx->vdecChn >= 0) {
         AW_MPI_VDEC_DestroyChn(vvCtx->vdecChn);
+        vvCtx->vdecChn = MM_INVALID_CHN;
     }
 
     LOGD("done");
