@@ -6,6 +6,7 @@
 
 #define LOWEST_VOLTS  2.5f
 #define FLYING_AMPS   .8f
+#define FLYING_MAH    1.5f // amps from the mAh, a single mAh more is up to 1.2
 #define SAME_AMPS     3 // seconds, only the page after landing stays the same for so long
 #define PAUSE         4   // seconds
 #define SHORTEST      10
@@ -25,6 +26,13 @@
 #define STATS_PAGE    6 // seconds without numbers, a lost signal ends the recording earlier
 
 typedef struct {
+    float start, end;  // seconds
+    float used;        // mAh
+    float lowest;      // volts
+    float resistance;  // milliohms, 0 = can't tell
+} battery_flight_t;
+
+typedef struct {
     double x[TERMS], volts;
     float time;
     bool use;
@@ -39,28 +47,8 @@ static float median(float *v, int n) {
     return v[n / 2];
 }
 
-typedef enum { VOLTS,
-               AMPS,
-               MAH } kind_t;
-
-static float value_of(const battery_sample_t *s, kind_t kind) {
-    return kind == VOLTS ? s->volts : kind == AMPS ? s->amps : s->mah;
-}
-
-// single wrong digits stand out from their neighbours
-static float checked(const battery_sample_t *s, int count, int i, kind_t kind) {
-    static const float most[] = {.12f, 5, 15};
-    float near[7];
-    int n = 0;
-    const float value = value_of(&s[i], kind);
-    if (value < (kind == VOLTS ? LOWEST_VOLTS : 0))
-        return -1;
-    for (int k = i - 3; k <= i + 3; k++)
-        if (k >= 0 && k < count && fabsf(s[k].time - s[i].time) < 1.5f && value_of(&s[k], kind) >= 0)
-            near[n++] = value_of(&s[k], kind);
-    if (n < 3 || fabsf(value - median(near, n)) > most[kind])
-        return -1;
-    return value;
+static float volts_of(const battery_sample_t *s) {
+    return s->volts < LOWEST_VOLTS ? -1 : s->volts;
 }
 
 static bool solve(const row_t *rows, int count, int piece, double *out) {
@@ -107,7 +95,7 @@ static double error_of(const row_t *row, const double *k) {
 static float counted(const battery_sample_t *s, int count) {
     float first = -1, last = -1, last_time = 0;
     for (int i = 0; i < count; i++) {
-        const float mah = checked(s, count, i, MAH);
+        const float mah = s[i].mah;
         if (mah < 0)
             continue;
         if (first < 0 && s[i].time - s[0].time > MAH_ENDS)
@@ -124,12 +112,12 @@ static void measure(const battery_sample_t *s, int count, bool from_mah, battery
     double k[TERMS], sum = 0, squares = 0;
     int n = 0, used = 0;
 
-    flight->used = flight->resistance = flight->full = 0;
+    flight->used = flight->resistance = 0;
     flight->lowest = 99;
     if (!rows)
         return;
     for (int i = 0; i < count; i++) {
-        const float a = checked(s, count, i, AMPS), v = checked(s, count, i, VOLTS), dt = s[i].time - last;
+        const float a = s[i].amps, v = volts_of(&s[i]), dt = s[i].time - last;
         const float before = amps;
         last = s[i].time;
         if (a >= 0) {
@@ -171,7 +159,6 @@ static void measure(const battery_sample_t *s, int count, bool from_mah, battery
     }
     if (used < MIN_ROWS)
         goto done;
-    flight->full = k[0];
     double even[TERMS], odd[TERMS];
     const double spread = sqrt(fmax(0, squares / used - sum / used * sum / used));
     if (spread < MIN_SPREAD || k[3] >= 0 || !solve(rows, n, 0, even) || !solve(rows, n, 1, odd))
@@ -183,10 +170,10 @@ done:
 }
 
 static bool is_flying(const battery_sample_t *s, int count, int i, bool from_mah) {
+    if (from_mah) // these amps are 0 on the page after landing
+        return s[i].amps >= FLYING_MAH;
     if (s[i].amps < FLYING_AMPS)
         return false;
-    if (from_mah) // stay the same after landing too, but then these amps are 0
-        return true;
     int from = i, to = i;
     while (from > 0 && (s[from - 1].amps < 0 || s[from - 1].amps == s[i].amps) && s[i].time - s[from].time <= SAME_AMPS)
         from--;
@@ -228,8 +215,6 @@ static battery_sample_t *amps_from_mah(const battery_sample_t *s, int count) {
     if (!out)
         return NULL;
     memcpy(out, s, count * sizeof(*s));
-    for (int i = 0; i < count; i++)
-        out[i].mah = checked(s, count, i, MAH);
     for (int i = 0, from = 0, to = 0; i < count; i++) {
         while (s[i].time - s[from].time > MAH_WINDOW)
             from++;
@@ -241,16 +226,9 @@ static battery_sample_t *amps_from_mah(const battery_sample_t *s, int count) {
         while (b > a && out[b].mah < 0)
             b--;
         const float seconds = s[b].time - s[a].time;
-        out[i].amps = seconds < MAH_WINDOW / 2 ? -1 : fmaxf(out[b].mah - out[a].mah, 0) * 3.6f / seconds;
+        out[i].amps = seconds < MAH_WINDOW - 1 ? -1 : fmaxf(out[b].mah - out[a].mah, 0) * 3.6f / seconds;
     }
     return out;
-}
-
-int battery_flights(const battery_sample_t *s, int count, battery_flight_t *flights, int most) {
-    battery_sample_t *filled = amps_from_mah(s, count);
-    const int found = find_flights(filled ? filled : s, count, filled, flights, most);
-    free(filled);
-    return found;
 }
 
 static float resting_volts(const battery_sample_t *s, int count, bool at_end, float ohms) {
@@ -258,7 +236,7 @@ static float resting_volts(const battery_sample_t *s, int count, bool at_end, fl
     int n = 0;
     for (int i = 0; i < count && n < ENDS; i++) {
         const int k = at_end ? count - 1 - i : i;
-        const float v = checked(s, count, k, VOLTS);
+        const float v = volts_of(&s[k]);
         if (s[k].amps >= 0)
             amps = s[k].amps;
         if (v >= 0)
@@ -288,9 +266,9 @@ static bool sum_up(const battery_sample_t *s, int count, bool from_mah, battery_
     use->first = resting_volts(s, count, false, ohms);
     use->last = resting_volts(s, count, true, ohms);
     for (int i = count - 1; i >= 0; i--) {
-        const float amps = checked(s, count, i, AMPS);
+        const float amps = s[i].amps;
         if (amps >= 0) {
-            use->landed = amps < FLYING_AMPS || s[count - 1].time - s[i].time > STATS_PAGE;
+            use->landed = amps < (from_mah ? FLYING_MAH : FLYING_AMPS) || s[count - 1].time - s[i].time > STATS_PAGE;
             break;
         }
     }

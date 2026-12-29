@@ -28,7 +28,6 @@
 #define KEY_FULL        "full"
 #define KEY_AUDIO       "audio"
 #define KEY_NAMING      "naming"
-#define KEY_BATTERY     "battery_log"
 
 #define KEY_WIDTH       "width"
 #define KEY_HEIGHT      "height"
@@ -431,8 +430,6 @@ void conf_loadRecordParams(char* confFile, RecordParams_t* para)
     lValue = ini_getl(SEC_RECORD, KEY_NAMING, NAMING_CONTIGUOUS, confFile);
     lValue = check_set(lValue, NAMING_CONTIGUOUS, NAMING_DATE);
     para->fileNaming = lValue;
-
-    para->batteryLog = ini_getl(SEC_RECORD, KEY_BATTERY, 0, confFile);
 
     lValue = ini_getl(SEC_RECORD, KEY_DURATION, REC_packDURATION, confFile);
     lValue = check_set(lValue, REC_minDURATION, REC_maxDURATION);

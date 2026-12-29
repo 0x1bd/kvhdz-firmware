@@ -6,7 +6,7 @@ extern "C" {
 
 #include <stdbool.h>
 
-#include "record/battery_flight.h"
+#include "core/battery_flight.h"
 
 // Voltage and current from the OSD text that a drone sends over HDZero
 void battery_text_update(void);

@@ -10,11 +10,9 @@
 #include "core/app_state.h"
 #include "core/battery_text.h"
 #include "core/common.hh"
-#include "core/dvr.h"
 #include "core/osd.h"
 #include "core/settings.h"
 #include "lang/language.h"
-#include "record/record_definitions.h"
 #include "util/time.h"
 
 // stays when the firmware is updated
@@ -28,7 +26,7 @@
 #define CHECK_MS     300
 #define LANDED_MS    1500
 #define AIRBORNE_MS  10000 // the signal can come back
-#define NEXT_MS      8000  // of the next recording
+#define NEXT_MS      8000  // of the next flight
 #define TOUCHED_MS   5000
 #define RECENT       3 // flights
 #define WORSE        1.3f
@@ -38,8 +36,7 @@ static battery_flight_log_t flights[BATTERY_MOST_FLIGHTS];
 static int count = 0;
 
 static bool hidden = false, visible = false;
-static uint32_t ask_at = 0, touched_at = 0, recording_since = 0;
-static bool was_recording = false;
+static uint32_t ask_at = 0, touched_at = 0;
 static int choice = 1;
 
 typedef struct {
@@ -177,20 +174,6 @@ static void add(const battery_flight_log_t *new, float first, bool landed) {
     save();
 }
 
-static void look_for_flight(void) {
-    battery_flight_log_t f = {0};
-    float first;
-    int landed;
-    FILE *file = fopen(BATTERY_USE_FILE, "r");
-    if (!file)
-        return;
-    const bool ok = fscanf(file, "%f,%f,%f,%f,%f,%f,%d", &f.seconds, &f.used, &f.lowest, &f.resistance, &first, &f.last, &landed) == 7;
-    fclose(file);
-    unlink(BATTERY_USE_FILE);
-    if (ok)
-        add(&f, first, landed || dvr_stopped_by_hand);
-}
-
 void battery_log_update(void) {
     static uint32_t checked_at = 0;
     const uint32_t now = time_ms();
@@ -199,18 +182,13 @@ void battery_log_update(void) {
     if (now - checked_at < CHECK_MS)
         return;
     checked_at = now;
-    look_for_flight();
     battery_use_t use;
     if (battery_text_take(&use)) {
         const battery_flight_log_t f = {0, use.seconds, use.used, use.lowest, use.resistance, use.last};
         add(&f, use.first, use.landed);
     }
 
-    if (dvr_is_recording && !was_recording)
-        recording_since = now;
-    was_recording = dvr_is_recording;
-    const bool is_next = (was_recording && now - recording_since >= NEXT_MS) || battery_text_is_running(NEXT_MS);
-    if (is_next && (!touched_at || now - touched_at >= TOUCHED_MS))
+    if (battery_text_is_running(NEXT_MS) && (!touched_at || now - touched_at >= TOUCHED_MS))
         hidden = true;
     visible = g_setting.record.battery_log && is_asked() && !hidden && (int32_t)(now - ask_at) >= 0;
 }

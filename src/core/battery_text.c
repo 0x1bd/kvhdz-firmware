@@ -31,13 +31,20 @@ static battery_use_t finished;
 static bool has_finished = false;
 static volatile bool calculating = false; // the thread has the samples and the result
 
+// Betaflight takes the second half of the font for warnings, with the same characters
+static int char_at(int row, int column) {
+    return fc_osd[row][column] & 0xFF;
+}
+
 static float number_before(place_t p, int symbol) {
     float value = 0, unit = 1, parts = 0;
     bool any = false;
-    if (!p.column || fc_osd[p.row][p.column] != symbol)
+    if (!p.column || char_at(p.row, p.column) != symbol)
+        return -1;
+    if (symbol == MAH && p.column + 1 < HD_HMAX && char_at(p.row, p.column + 1) == '/') // for each km
         return -1;
     for (int i = p.column - 1; i >= 0; i--) {
-        const int ch = fc_osd[p.row][i];
+        const int ch = char_at(p.row, i);
         if (ch >= '0' && ch <= '9')
             value += (ch - '0') * unit, unit *= 10, any = true;
         else if (ch == '.' && !parts)
