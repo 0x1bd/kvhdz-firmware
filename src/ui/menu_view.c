@@ -672,6 +672,7 @@ int menu_frame_wait_us(void) {
     next_frame += 1000. / FPS;
     if (next_frame < now)
         next_frame = now + 1;
+    next_frame = LV_MIN(next_frame, now + 1000. / FPS); // not every call is followed by a wait
     return (next_frame - now) * 1000;
 }
 
