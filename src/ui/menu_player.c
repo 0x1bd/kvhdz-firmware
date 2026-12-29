@@ -83,11 +83,11 @@ static void quit(void) {
 static menu_result_t cut(void) {
     switch (video_file_cut(file_name, cut_from, cut_to, cut_length, cut_label, sizeof(cut_label))) {
     case VIDEO_CUT_OK:
-        return (menu_result_t){"Saved", "The whole video is still there"};
+        return (menu_result_t){NULL};
     case VIDEO_CUT_FULL:
         return (menu_result_t){"SD card full", "Delete some videos first"};
     default:
-        return (menu_result_t){"Not saved", "This part could not be saved"};
+        return (menu_result_t){"Not saved", "Please try again"};
     }
 }
 
