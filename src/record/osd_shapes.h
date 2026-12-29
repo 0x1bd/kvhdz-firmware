@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define OSD_FONTS 9
+#define OSD_FONTS 10
 
 // The part of the picture around a character. Rows have zeros after them, so that the compiler can
 // take 8 pixels at once.
@@ -22,13 +22,20 @@
 enum { DOT = 10, // after the digits
        VOLT,
        AMP,
+       MAH,
        SHAPES };
+
+#define SYMBOLS 3 // volt, amp and mah
 
 // What the characters look like in the picture: mean 0, squares add up to SHAPE_SCALE ^ 2
 typedef struct {
     int16_t full[SHAPES][CELL_H * CELL_ROW];
-    int16_t half[2][HALF_H * HALF_ROW]; // only volt and amp, for the search
-    int16_t quarter[2][QUARTER_H * QUARTER_ROW];
+    // On a bright or dark background only the black or the white part can be seen. Both are a mix of
+    // full and this one, at these angles
+    int16_t other[SHAPES][CELL_H * CELL_ROW];
+    float black[SHAPES], white[SHAPES];
+    int16_t half[SYMBOLS][HALF_H * HALF_ROW]; // for the search
+    int16_t quarter[SYMBOLS][QUARTER_H * QUARTER_ROW];
     float alike[10][10]; // digits with each other, 1 = the same
 } osd_shapes_t;
 

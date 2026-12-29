@@ -1,5 +1,6 @@
 #include "core/battery_text.h"
 
+#include <math.h>
 #include <pthread.h>
 #include <string.h>
 
@@ -12,19 +13,20 @@
 
 #define VOLT      0x06 // symbols of Betaflight
 #define AMP       0x9A
+#define MAH       0x07
 #define PERIOD_MS 250
 #define LOST_MS   4000
 #define MOST      (4 * 3600) // one hour
 
 typedef struct {
-    int row, column; // of the symbol
+    int row, column; // of the symbol, column 0 = not there
 } place_t;
 
 static battery_sample_t samples[MOST];
 static int count = 0;
 static uint32_t started_at, valid_at;
 static bool running = false, placed = false;
-static place_t volts_at, amps_at;
+static place_t volts_at, amps_at, mah_at;
 static battery_use_t finished;
 static bool has_finished = false;
 static volatile bool calculating = false; // the thread has the samples and the result
@@ -32,7 +34,7 @@ static volatile bool calculating = false; // the thread has the samples and the 
 static float number_before(place_t p, int symbol) {
     float value = 0, unit = 1, parts = 0;
     bool any = false;
-    if (fc_osd[p.row][p.column] != symbol)
+    if (!p.column || fc_osd[p.row][p.column] != symbol)
         return -1;
     for (int i = p.column - 1; i >= 0; i--) {
         const int ch = fc_osd[p.row][i];
@@ -43,12 +45,15 @@ static float number_before(place_t p, int symbol) {
         else
             break;
     }
+    if (symbol == MAH)
+        return any && !parts ? value : -1;
     return any && parts ? value / parts : -1;
 }
 
 // the voltage of the whole battery instead of one cell, if there are both
 static float find(int symbol, place_t *place) {
     float most = -1;
+    *place = (place_t){0, 0};
     for (int row = 0; row < HD_VMAX; row++)
         for (int column = 1; column < HD_HMAX; column++) {
             const float value = number_before((place_t){row, column}, symbol);
@@ -60,9 +65,15 @@ static float find(int symbol, place_t *place) {
 
 static void take_sample(float time) {
     if (!placed) // the page after landing has such numbers too, so they must stay where they were
-        placed = find(VOLT, &volts_at) > 0 && find(AMP, &amps_at) >= 0;
+        placed = find(VOLT, &volts_at) > 0 && fmaxf(find(AMP, &amps_at), find(MAH, &mah_at)) >= 0;
+    else if (number_before(volts_at, VOLT) > 0) { // the OSD may have come in parts
+        if (!amps_at.column)
+            find(AMP, &amps_at);
+        if (!mah_at.column)
+            find(MAH, &mah_at);
+    }
     if (placed && count < MOST)
-        samples[count++] = (battery_sample_t){time, number_before(volts_at, VOLT), number_before(amps_at, AMP)};
+        samples[count++] = (battery_sample_t){time, number_before(volts_at, VOLT), number_before(amps_at, AMP), number_before(mah_at, MAH)};
 }
 
 // takes some time after a long flight, the OSD must not wait for it

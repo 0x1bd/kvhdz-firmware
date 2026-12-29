@@ -30,7 +30,8 @@ static int glyph_pixel(const uint32_t *glyph, int column, int row) {
                                : -1;
 }
 
-static void make_shape(const uint32_t *glyph, float wide, float high, float *out) {
+// only = 0: white and black pixels, 1: white, 2: black
+static void make_shape(const uint32_t *glyph, float wide, float high, int only, float *out) {
     int columns[CELL_W][2 * REACH_X + 1];
 
     for (int x = 0; x < CELL_W; x++)
@@ -46,11 +47,23 @@ static void make_shape(const uint32_t *glyph, float wide, float high, float *out
             for (int x = 0; x < CELL_W; x++)
                 for (int i = 0; i <= 2 * REACH_X; i++) {
                     const int column = columns[x][i], v = column < 0 || column >= 12 ? -1 : pixels[column];
-                    if (v >= 0)
+                    if (v >= 0 && (!only || v == only - 1))
                         out[y * CELL_W + x] += glyph_spread[v][j + REACH_Y][i];
                 }
         }
     normalize(out);
+}
+
+static float product(const float *a, const float *b) {
+    float sum = 0;
+    for (int i = 0; i < CELL_W * CELL_H; i++)
+        sum += a[i] * b[i];
+    return sum;
+}
+
+static void store(const float *cell, int16_t *out) {
+    for (int i = 0; i < CELL_W * CELL_H; i++)
+        out[i / CELL_W * CELL_ROW + i % CELL_W] = lroundf(cell[i] * SHAPE_SCALE);
 }
 
 // The shape in a smaller picture, without the columns that don't fill a whole pixel
@@ -73,18 +86,23 @@ static void make_font(int f, bool pal, bool narrow, osd_shapes_t *s) {
     float exact[SHAPES][CELL_H * CELL_W];
 
     for (int k = 0; k < SHAPES; k++) {
-        make_shape(font_glyphs[f][k], wide, high, exact[k]);
+        float white[CELL_H * CELL_W], black[CELL_H * CELL_W], other[CELL_H * CELL_W];
+        make_shape(font_glyphs[f][k], wide, high, 0, exact[k]);
+        make_shape(font_glyphs[f][k], wide, high, 1, white);
+        make_shape(font_glyphs[f][k], wide, high, 2, black);
+        const float same = product(white, exact[k]);
         for (int i = 0; i < CELL_W * CELL_H; i++)
-            s->full[k][i / CELL_W * CELL_ROW + i % CELL_W] = lroundf(exact[k][i] * SHAPE_SCALE);
+            other[i] = white[i] - same * exact[k][i];
+        normalize(other);
+        s->white[k] = atan2f(product(white, other), same);
+        s->black[k] = atan2f(product(black, other), product(black, exact[k]));
+        store(exact[k], s->full[k]);
+        store(other, s->other[k]);
     }
     for (int a = 0; a < 10; a++)
-        for (int b = 0; b < 10; b++) {
-            float sum = 0;
-            for (int i = 0; i < CELL_W * CELL_H; i++)
-                sum += exact[a][i] * exact[b][i];
-            s->alike[a][b] = sum;
-        }
-    for (int k = 0; k < 2; k++) {
+        for (int b = 0; b < 10; b++)
+            s->alike[a][b] = product(exact[a], exact[b]);
+    for (int k = 0; k < SYMBOLS; k++) {
         make_smaller(exact[VOLT + k], 2, HALF_W, HALF_H, HALF_ROW, s->half[k]);
         make_smaller(exact[VOLT + k], 4, QUARTER_W, QUARTER_H, QUARTER_ROW, s->quarter[k]);
     }

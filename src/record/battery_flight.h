@@ -3,7 +3,7 @@
 #include <stdbool.h>
 
 typedef struct {
-    float time, volts, amps; // seconds, below 0 = not readable
+    float time, volts, amps, mah; // seconds, below 0 = not readable. Needs only one of amps and mah
 } battery_sample_t;
 
 typedef struct {

@@ -12,8 +12,10 @@
 
 // How well a character has to match, 1 = perfect
 #define MIN_ROUGH  .45f // for symbols in the smallest picture
+#define MIN_HALF   .5f // in the picture of half the size
 #define MIN_SYMBOL .6f
 #define MIN_MATCH  .7f
+#define MIN_ANY    .62f // the same on any background
 #define MIN_FOUND  .75f // average of a number in a new place
 #define MIN_FIRST  .8f  // digits that may be missing, the battery symbol is next to them
 #define MAX_EMPTY  .5f
@@ -25,8 +27,12 @@
 
 // readings
 #define SEARCH_PAUSE 3
+#define MORE_PAUSE   20 // when only one of the numbers is missing
 #define SURE         40
 #define DOUBT        12
+#define MAH_GOOD     4  // they change less often than amps
+#define MAH_STEP     20
+#define LEAST_MAH    10 // to find them, a single digit could be anything
 
 #define HALF_WIDTH     (OSD_WIDTH / 2)
 #define HALF_HEIGHT    (OSD_HEIGHT / 2)
@@ -34,12 +40,12 @@
 #define QUARTER_HEIGHT (OSD_HEIGHT / 4)
 
 typedef struct {
-    int x, y; // middle of the symbol
+    int x, y; // middle of the symbol, x = 0: not there
 } place_t;
 
 typedef struct {
     int font;
-    place_t at[2]; // volts, amps
+    place_t at[SYMBOLS]; // volts, amps, mah
 } layout_t;
 
 typedef struct {
@@ -63,17 +69,17 @@ static float pitch;
 static layout_t layout, last_found; // last_found.font is -1 without one
 static bool has_layout;
 static int good, bad, pause; // readings in this place, readings until the next search
-static float last_amps;
+static float last_amps, last_mah;
 static volatile bool cancelled;
 
 void osd_digits_start(bool pal, bool narrow, const osd_place_t *known) {
     has_layout = known && known->pal == pal && known->narrow == narrow && known->font >= 0 && known->font < OSD_FONTS;
     if (has_layout)
-        layout = (layout_t){known->font, {{known->volts_x, known->volts_y}, {known->amps_x, known->amps_y}}};
+        layout = (layout_t){known->font, {{known->volts_x, known->volts_y}, {known->amps_x, known->amps_y}, {known->mah_x, known->mah_y}}};
     is_pal = pal, is_narrow = narrow;
     pitch = narrow ? PITCH * .75f : PITCH;
     good = bad = pause = 0;
-    last_amps = -1;
+    last_amps = last_mah = -1;
     last_found.font = -1;
     cancelled = false;
 }
@@ -86,20 +92,27 @@ bool osd_digits_place(osd_place_t *place) {
     if (!has_layout || good < SURE)
         return false;
     const place_t *at = layout.at;
-    *place = (osd_place_t){is_pal, is_narrow, layout.font, at[0].x, at[0].y, at[1].x, at[1].y};
+    *place = (osd_place_t){is_pal, is_narrow, layout.font, at[0].x, at[0].y, at[1].x, at[1].y, at[2].x, at[2].y};
     return true;
+}
+
+static bool is_doubtful(void) {
+    return bad >= DOUBT && bad > good;
 }
 
 // Once it is sure, they stay there: the page after landing has such numbers too
 static bool is_searching(void) {
-    return !has_layout || (good < SURE && bad >= DOUBT && bad > good);
+    return !has_layout || (good < SURE && (!layout.at[1].x || !layout.at[2].x || is_doubtful()));
 }
 
 bool osd_digits_needs(int row) {
     const int reach = CELL_H / 2 + 2 * DRIFT + NEAR;
     if (is_searching() && pause <= 0)
         return true;
-    return has_layout && (abs(row - layout.at[0].y) <= reach || abs(row - layout.at[1].y) <= reach);
+    for (int i = 0; has_layout && i < SYMBOLS; i++)
+        if (layout.at[i].x && abs(row - layout.at[i].y) <= reach)
+            return true;
+    return false;
 }
 
 // ---------------------------------------------------------------- one character
@@ -113,11 +126,21 @@ static int32_t multiply(const uint8_t *cell, const int16_t *shape) {
     return sum;
 }
 
+// How well the cell fits, any = on any background
+static float match_shape(const uint8_t *cell, const osd_shapes_t *s, int k, float scale, bool any) {
+    const float full = multiply(cell, s->full[k]) * scale;
+    if (!any)
+        return full;
+    const float other = multiply(cell, s->other[k]) * scale, angle = atan2f(other, full);
+    const float nearest = fminf(fmaxf(angle, s->black[k]), s->white[k]);
+    return sqrtf(full * full + other * other) * cosf(angle - nearest);
+}
+
 static float scale_of(uint32_t sum, uint32_t squares, int pixels) {
     return 1 / (SHAPE_SCALE * (sqrtf(squares - (float)sum * sum / pixels) + 1e-3f));
 }
 
-// scale turns the result of multiply() into a match
+// scale turns the result of multiply() into a match, 1 = perfect
 static const uint8_t *get_cell(const uint8_t *picture, int cx, int cy, float *scale) {
     if (cx < CELL_W / 2 || cy < CELL_H / 2 || cx - CELL_W / 2 + CELL_ROW > OSD_WIDTH || cy + CELL_H / 2 > OSD_HEIGHT)
         return NULL;
@@ -133,7 +156,7 @@ static const uint8_t *get_cell(const uint8_t *picture, int cx, int cy, float *sc
 }
 
 // First every second place, then the ones around the best with the characters that are still possible
-static match_t best_match(const uint8_t *picture, const osd_shapes_t *s, int from, int to, float x, int y, int reach) {
+static match_t best_match(const uint8_t *picture, const osd_shapes_t *s, int from, int to, float x, int y, int reach, bool any) {
     match_t best = {.match = -1, .glyph = -1};
     float most[SHAPES], scale;
     const int cx = lroundf(x), wide = reach & ~1;
@@ -144,7 +167,7 @@ static match_t best_match(const uint8_t *picture, const osd_shapes_t *s, int fro
         for (int dx = -wide; dx <= wide; dx += 2) {
             const uint8_t *cell = get_cell(picture, cx + dx, y + dy, &scale);
             for (int k = from; cell && k <= to; k++) {
-                const float match = multiply(cell, s->full[k]) * scale;
+                const float match = match_shape(cell, s, k, scale, any);
                 most[k] = fmaxf(most[k], match);
                 if (match > best.match)
                     best = (match_t){match, k, cx + dx, y + dy};
@@ -159,7 +182,7 @@ static match_t best_match(const uint8_t *picture, const osd_shapes_t *s, int fro
             for (int k = from; cell && k <= to; k++) {
                 if (most[k] < first.match - PROMISING)
                     continue;
-                const float match = multiply(cell, s->full[k]) * scale;
+                const float match = match_shape(cell, s, k, scale, any);
                 if (match > best.match)
                     best = (match_t){match, k, first.x + dx, first.y + dy};
             }
@@ -167,14 +190,14 @@ static match_t best_match(const uint8_t *picture, const osd_shapes_t *s, int fro
     return best;
 }
 
-// Compares only where two digits differ: 1 = clearly this one, -1 = clearly the other
-static bool is_clear(const uint8_t *picture, const osd_shapes_t *s, const match_t *m) {
+// Compares only where two digits differ
+static bool is_clear(const uint8_t *picture, const osd_shapes_t *s, const match_t *m, int from, int to, bool any) {
     float scale;
-    if (m->match < MIN_MATCH || m->glyph > 9)
+    if (m->match < (any ? MIN_ANY : MIN_MATCH) || m->glyph > 9)
         return false;
     const uint8_t *cell = get_cell(picture, m->x, m->y, &scale);
-    for (int k = 0; k < 10; k++)
-        if (k != m->glyph && 1 - multiply(cell, s->full[k]) * scale / m->match < MIN_CLEAR * (1 - s->alike[m->glyph][k]))
+    for (int k = from; k <= to; k++)
+        if (k != m->glyph && 1 - match_shape(cell, s, k, scale, any) / m->match < MIN_CLEAR * (1 - s->alike[m->glyph][k]))
             return false;
     return true;
 }
@@ -188,36 +211,43 @@ typedef struct {
     place_t exact;
 } number_t;
 
-// The number to the left of the symbol, 3.92 or 16.8, from right to left
-static number_t read_number(const uint8_t *picture, const osd_shapes_t *s, place_t p, int reach) {
+// The number to the left of the symbol, 3.92 or 16.8, from right to left. mAh have no dot
+static number_t read_on(const uint8_t *picture, const osd_shapes_t *s, int symbol, place_t p, int reach, bool any) {
     number_t n = {.value = -1};
 
-    match_t m = best_match(picture, s, 0, 9, p.x - pitch, p.y, reach);
-    if (!is_clear(picture, s, &m))
+    match_t m = best_match(picture, s, 0, 9, p.x - pitch, p.y, reach, any);
+    if (!is_clear(picture, s, &m, 0, 9, any))
         return n;
     const float x = m.x + pitch;
     const int y = m.y;
     float value = m.glyph, unit = 10, sum = m.match;
-    int count = 1, at = 2; // characters from the symbol
+    int count = 1, at = 1; // characters from the symbol
+    float parts = 1;
 
     // one or two digits after the dot
-    m = best_match(picture, s, 0, DOT, x - at * pitch, y, NEAR);
-    if (m.glyph != DOT) {
-        if (!is_clear(picture, s, &m))
-            return n;
-        value += unit * m.glyph, unit *= 10;
-        sum += m.match, count++;
-        m = best_match(picture, s, DOT, DOT, x - ++at * pitch, y, NEAR);
+    if (symbol != MAH) {
+        m = best_match(picture, s, 0, DOT, x - ++at * pitch, y, NEAR, any);
+        if (m.glyph != DOT) {
+            if (!is_clear(picture, s, &m, 0, 9, any))
+                return n;
+            value += unit * m.glyph, unit *= 10;
+            sum += m.match, count++;
+            m = best_match(picture, s, DOT, DOT, x - ++at * pitch, y, NEAR, any);
+        }
+        n.has_dot = m.match >= MIN_SYMBOL;
+        parts = unit;
     }
-    n.has_dot = m.match >= MIN_SYMBOL;
-    const float parts = unit;
 
-    // one to three before it
-    for (int i = 0; i < 3; i++) {
-        m = best_match(picture, s, 0, 9, x - ++at * pitch, y, NEAR);
-        if (i && m.match < MAX_EMPTY)
+    // the ones before it
+    const int most = symbol == VOLT ? 2 : symbol == AMP ? 3 : 4;
+    for (int i = symbol == MAH; i < most; i++) {
+        // no battery has 70 volts, but 1 and 7 can look the same
+        const int from = symbol == VOLT && i ? 1 : 0, to = symbol == VOLT && i ? 5 : 9;
+        const float cx = x - ++at * pitch;
+        m = best_match(picture, s, from, to, cx, y, NEAR, any);
+        if (i && m.match < MAX_EMPTY && (any || best_match(picture, s, from, to, cx, y, NEAR, true).match < MAX_EMPTY))
             break;
-        if ((i && m.match < MIN_FIRST) || !is_clear(picture, s, &m))
+        if ((i && symbol != MAH && m.match < MIN_FIRST) || !is_clear(picture, s, &m, from, to, any))
             return n;
         value += unit * m.glyph, unit *= 10;
         if (!i)
@@ -227,6 +257,12 @@ static number_t read_number(const uint8_t *picture, const osd_shapes_t *s, place
     n.match = sum / count;
     n.exact = (place_t){lroundf(x), y};
     return n;
+}
+
+// Most backgrounds are neither very bright nor very dark, then the usual shape is the surest
+static number_t read_number(const uint8_t *picture, const osd_shapes_t *s, int symbol, place_t p, int reach) {
+    const number_t n = read_on(picture, s, symbol, p, reach, false);
+    return n.value >= 0 ? n : read_on(picture, s, symbol, p, reach, true);
 }
 
 // ---------------------------------------------------------------- the search
@@ -271,8 +307,8 @@ static void shrink(const uint8_t *in, int in_row, uint8_t *out, int out_row, int
     }
 }
 
-// Everything that looks like V or A: first in a small picture, then the likely ones in a bigger one
-static void find_symbols(const uint8_t *picture, candidates_t list[OSD_FONTS][2]) {
+// Everything that looks like V, A or mAh: first in a small picture, then the likely ones in a bigger one
+static void find_symbols(const uint8_t *picture, candidates_t list[OSD_FONTS][SYMBOLS]) {
     static uint8_t half[HALF_HEIGHT][HALF_WIDTH + HALF_ROW], quarter[QUARTER_HEIGHT][QUARTER_WIDTH + QUARTER_ROW];
     const osd_shapes_t *fonts[OSD_FONTS];
 
@@ -297,8 +333,8 @@ static void find_symbols(const uint8_t *picture, candidates_t list[OSD_FONTS][2]
             if (spread < MIN_CONTRAST * MIN_CONTRAST * QUARTER_H * QUARTER_W)
                 continue;
             const int32_t least = MIN_ROUGH * SHAPE_SCALE * sqrtf(spread);
-            for (int n = 0; n < 2 * OSD_FONTS; n++) {
-                const int f = n / 2, k = n % 2;
+            for (int n = 0; n < SYMBOLS * OSD_FONTS; n++) {
+                const int f = n / SYMBOLS, k = n % SYMBOLS;
                 int32_t match = 0;
                 for (int i = 0; i < QUARTER_H * QUARTER_ROW; i++)
                     match += cell[i] * fonts[f]->quarter[k][i];
@@ -307,7 +343,7 @@ static void find_symbols(const uint8_t *picture, candidates_t list[OSD_FONTS][2]
                 for (int i = 0; i < 9; i++) {
                     const int cx = 2 * x - i % 3 + 1, cy = 2 * y + i / 3 - 1;
                     const float better = match_half(&half[cy][cx], fonts[f]->half[k]);
-                    if (better > MIN_SYMBOL)
+                    if (better > MIN_HALF)
                         add_candidate(&list[f][k], (candidate_t){better, cx + HALF_W / 2, cy + HALF_H / 2});
                 }
             }
@@ -318,12 +354,14 @@ static void find_symbols(const uint8_t *picture, candidates_t list[OSD_FONTS][2]
 static float find_number(const uint8_t *picture, const osd_shapes_t *s, const candidates_t *list, int symbol, place_t *place) {
     float best = 0, volts = 0;
     for (int i = 0; i < list->count; i++) {
-        const match_t m = best_match(picture, s, VOLT, AMP, 2 * list->c[i].x, 2 * list->c[i].y, DRIFT);
-        if (m.match < MIN_MATCH || m.glyph != symbol)
+        match_t m = best_match(picture, s, VOLT, MAH, 2 * list->c[i].x, 2 * list->c[i].y, DRIFT, false);
+        if (m.match < MIN_MATCH)
+            m = best_match(picture, s, VOLT, MAH, 2 * list->c[i].x, 2 * list->c[i].y, DRIFT, true);
+        if (m.match < MIN_ANY || m.glyph != symbol)
             continue;
         const place_t at = {m.x, m.y};
-        const number_t n = read_number(picture, s, at, NEAR);
-        if (n.value < 0 || !n.has_dot || n.match < MIN_FOUND)
+        const number_t n = read_number(picture, s, symbol, at, NEAR);
+        if (n.value < (symbol == MAH ? LEAST_MAH : 0) || n.has_dot == (symbol == MAH) || n.match < MIN_FOUND)
             continue;
         // the voltage of the whole battery instead of one cell, if there are both
         if (symbol == VOLT ? n.value > volts + .02f : n.match > best) {
@@ -338,9 +376,16 @@ static bool is_close(place_t a, place_t b) {
     return abs(a.x - b.x) <= DRIFT && abs(a.y - b.y) <= DRIFT;
 }
 
-// Both numbers in the same font, twice in the same place
+static bool is_same(const layout_t *a, const layout_t *b) {
+    for (int i = 0; i < SYMBOLS; i++)
+        if (!a->at[i].x != !b->at[i].x || !is_close(a->at[i], b->at[i]))
+            return false;
+    return a->font == b->font;
+}
+
+// All numbers in the same font, twice in the same place
 static void search(const uint8_t *picture) {
-    candidates_t list[OSD_FONTS][2] = {0};
+    candidates_t list[OSD_FONTS][SYMBOLS] = {0};
     layout_t best = {.font = -1};
     float most = 0;
 
@@ -350,24 +395,34 @@ static void search(const uint8_t *picture) {
         layout_t l = {.font = f};
         const float volts = find_number(picture, s, &list[f][0], VOLT, &l.at[0]);
         const float amps = find_number(picture, s, &list[f][1], AMP, &l.at[1]);
-        if (volts > 0 && amps > 0 && volts + amps > most)
-            best = l, most = volts + amps;
+        const float mah = find_number(picture, s, &list[f][2], MAH, &l.at[2]);
+        if (volts > 0 && amps + mah > 0 && volts + amps + mah > most)
+            best = l, most = volts + amps + mah;
     }
     if (best.font < 0 || cancelled)
         return;
-    const bool again = best.font == last_found.font && is_close(best.at[0], last_found.at[0]) && is_close(best.at[1], last_found.at[1]);
+    const bool again = is_same(&best, &last_found);
     last_found = best;
-    if (again) {
+    if (!again)
+        return;
+    if (!has_layout || is_doubtful()) {
         layout = best;
         has_layout = true;
         good = bad = 0;
+    } else if (best.font == layout.font && is_close(best.at[0], layout.at[0])) {
+        for (int i = 1; i < SYMBOLS; i++)
+            if (!layout.at[i].x)
+                layout.at[i] = best.at[i];
     }
 }
 
 // ---------------------------------------------------------------- reading
 
-static float read_place(const uint8_t *picture, place_t *p, int reach) {
-    const number_t n = read_number(picture, osd_shapes(layout.font, is_pal, is_narrow), *p, reach);
+static float read_place(const uint8_t *picture, int symbol, int reach) {
+    place_t *p = &layout.at[symbol - VOLT];
+    if (!p->x)
+        return -1;
+    const number_t n = read_number(picture, osd_shapes(layout.font, is_pal, is_narrow), symbol, *p, reach);
     if (n.value >= 0) { // follows slowly, a single picture can be shifted
         p->x += (n.exact.x > p->x) - (n.exact.x < p->x);
         p->y += (n.exact.y > p->y) - (n.exact.y < p->y);
@@ -378,18 +433,25 @@ static float read_place(const uint8_t *picture, place_t *p, int reach) {
 osd_numbers_t osd_digits_read(const uint8_t *picture) {
     if (is_searching() && pause-- <= 0) {
         search(picture);
-        pause = SEARCH_PAUSE;
+        pause = !has_layout || is_doubtful() ? SEARCH_PAUSE : MORE_PAUSE;
     }
     if (!has_layout)
-        return (osd_numbers_t){-1, -1};
+        return (osd_numbers_t){-1, -1, -1};
     // the picture can be some pixels further than in the last recording
     const int reach = good < SURE ? 2 * DRIFT : DRIFT;
-    const osd_numbers_t n = {read_place(picture, &layout.at[0], reach), read_place(picture, &layout.at[1], reach)};
+    const osd_numbers_t n = {read_place(picture, VOLT, reach), read_place(picture, AMP, reach), read_place(picture, MAH, reach)};
 
     // numbers that stay the same can be from the page after landing
-    if (n.volts < 0 || n.amps < 0)
+    if (n.volts < 0 || (n.amps < 0 && n.mah < 0)) {
         bad++;
-    else if (n.amps != last_amps)
+        return n;
+    }
+    if (n.amps >= 0 && n.amps != last_amps)
         good++, last_amps = n.amps;
+    if (n.mah >= 0) {
+        if (last_mah >= 0 && n.mah > last_mah && n.mah <= last_mah + MAH_STEP)
+            good += MAH_GOOD;
+        last_mah = n.mah;
+    }
     return n;
 }

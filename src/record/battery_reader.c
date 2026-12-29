@@ -88,7 +88,7 @@ static void *numbers_thread(void *arg) {
         const int ms = (clock_us(CLOCK_THREAD_CPUTIME_ID) - start) / 1000;
         longest_ms = ms > longest_ms ? ms : longest_ms;
         if (sample_count < MOST)
-            samples[sample_count++] = (battery_sample_t){cut_time, n.volts, n.amps};
+            samples[sample_count++] = (battery_sample_t){cut_time, n.volts, n.amps, n.mah};
         pthread_mutex_lock(&cut_mutex);
         cut_waiting = false;
     }
@@ -129,7 +129,7 @@ static bool load_place(osd_place_t *p) {
     FILE *file = fopen(PLACE_FILE, "r");
     if (!file)
         return false;
-    const bool ok = fscanf(file, "%d,%d,%d,%d,%d,%d,%d", &p->pal, &p->narrow, &p->font, &p->volts_x, &p->volts_y, &p->amps_x, &p->amps_y) == 7;
+    const bool ok = fscanf(file, "%d,%d,%d,%d,%d,%d,%d,%d,%d", &p->pal, &p->narrow, &p->font, &p->volts_x, &p->volts_y, &p->amps_x, &p->amps_y, &p->mah_x, &p->mah_y) == 9;
     fclose(file);
     return ok;
 }
@@ -141,9 +141,9 @@ static void save_place(void) {
     FILE *file = fopen(PLACE_FILE, "w");
     if (!file)
         return;
-    fprintf(file, "%d,%d,%d,%d,%d,%d,%d\n", p.pal, p.narrow, p.font, p.volts_x, p.volts_y, p.amps_x, p.amps_y);
+    fprintf(file, "%d,%d,%d,%d,%d,%d,%d,%d,%d\n", p.pal, p.narrow, p.font, p.volts_x, p.volts_y, p.amps_x, p.amps_y, p.mah_x, p.mah_y);
     fclose(file);
-    LOGE("battery: font %d, volts at %d,%d, amps at %d,%d", p.font, p.volts_x, p.volts_y, p.amps_x, p.amps_y);
+    LOGE("battery: font %d, volts at %d,%d, amps at %d,%d, mAh at %d,%d", p.font, p.volts_x, p.volts_y, p.amps_x, p.amps_y, p.mah_x, p.mah_y);
 }
 
 static void save_use(void) {

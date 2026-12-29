@@ -8,12 +8,12 @@ Get the .mcm files from resources/osd/2 of https://github.com/betaflight/betafli
 import sys
 from pathlib import Path
 
-SYMBOLS = [ord(c) for c in "0123456789."] + [0x06, 0x9A]  # and V, A
+SYMBOLS = [ord(c) for c in "0123456789."] + [0x06, 0x9A, 0x07]  # and V, A, mAh
 ROWS = 18
 LINES = 64  # for each character, 4 pixels each, the last 10 are not used
 
 HEAD = """\
-// The glyphs 0-9 . V A of the fonts of Betaflight, https://github.com/betaflight/betaflight-configurator
+// The glyphs 0-9 . V A mAh of the fonts of Betaflight, https://github.com/betaflight/betaflight-configurator
 // (resources/osd/2), written by utilities/font/osd_digits.py
 // This file is under the GNU General Public License v3.0, https://www.gnu.org/licenses/gpl-3.0.txt
 #pragma once
