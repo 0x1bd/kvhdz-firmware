@@ -231,20 +231,18 @@ void tune_channel_confirm() {
 }
 
 void tune_channel_timer() {
-    if (tune_state == 2) {
-        if (!tune_timer)
-            return;
-
+    pthread_mutex_lock(&lvgl_mutex);
+    if (tune_state == 2 && tune_timer) {
         if (tune_timer == 1) {
             tune_state = 1;
             channel_osd_mode = CHANNEL_SHOWTIME;
         }
         tune_timer--;
         // LOGI("tune_channel_timer:%d",tune_timer);
-    } else {
-        if (channel_osd_mode)
-            channel_osd_mode--;
+    } else if (tune_state != 2 && channel_osd_mode) {
+        channel_osd_mode--;
     }
+    pthread_mutex_unlock(&lvgl_mutex);
 }
 ///////////////////////////////////////////////////////////////////////////////
 
