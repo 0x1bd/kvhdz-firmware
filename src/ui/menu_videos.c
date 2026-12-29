@@ -25,13 +25,17 @@
 
 typedef enum { LIST,
                ACTIONS,
-               CONFIRM } level_t;
+               CONFIRM,
+               PICK,
+               PICKED,
+               PICK_DONE } level_t;
 
-static const char *const actions[] = {"Play", "Cut", "Mark", "Delete"}, *const answers[] = {"Keep", "Delete"};
+static const char *const actions[] = {"Play", "Cut", "Mark", "Delete", "Select"}, *const answers[] = {"Keep", "Delete"};
 
 static level_t level;
 static int selected, choice;
 static bool playing;
+static bool picked[MAX_VIDEO_FILES];
 static spring_t s_list, s_choice, s_light;
 static uint32_t turned_at;
 
@@ -159,6 +163,19 @@ static void video_name(const media_file_node_t *video, char *buf, int len) {
         snprintf(buf, len, "%s%s", s, cut);
 }
 
+static int count_picked(int before, int *size) {
+    int count = 0;
+    for (int i = 0; i < before; i++)
+        if (picked[i])
+            count++, *size += video_file_get(i)->size;
+    return count;
+}
+
+static int choice_count(void) {
+    return level == ACTIONS ? ARRAY_SIZE(actions) : level == PICKED ? 3
+                                                                    : 2;
+}
+
 static void draw_rows(const spring_t *position, int count, float alpha, void (*name)(int i, char *buf, int len)) {
     char text[64];
     const int first = (int)position->p - 4;
@@ -170,7 +187,9 @@ static void draw_rows(const spring_t *position, int count, float alpha, void (*n
             continue;
         }
         name(i, text, sizeof(text));
-        draw_text(80, y, draw_text_fit(text, 92 - away * 40, 490), away < .5f ? DRAW_WHITE : DRAW_LIGHT, false, alpha * LV_CLAMP(0, 2 * (4 - fabsf(d)), 1), "%s", text);
+        const uint32_t color = away < .5f ? DRAW_WHITE : level == PICK && picked[i] ? DRAW_RED
+                                                                                    : DRAW_LIGHT;
+        draw_text(80, y, draw_text_fit(text, 92 - away * 40, 490), color, false, alpha * LV_CLAMP(0, 2 * (4 - fabsf(d)), 1), "%s", text);
     }
 }
 
@@ -179,6 +198,15 @@ static void name_of_video(int i, char *buf, int len) {
 }
 
 static void name_of_choice(int i, char *buf, int len) {
+    if (level == PICKED || level == PICK_DONE) {
+        int size = 0;
+        if (i == 1)
+            snprintf(buf, len, "Delete %d", count_picked(get_videofile_cnt(), &size));
+        else
+            snprintf(buf, len, "%s", i ? "Cancel" : level == PICKED ? "Unselect"
+                                                                    : "Keep");
+        return;
+    }
     const char *name = level == CONFIRM ? answers[i] : actions[i];
     snprintf(buf, len, "%s", level == ACTIONS && i == 2 && is_marked(video_file_get(selected)) ? "Marked" : name);
 }
@@ -205,10 +233,10 @@ static bool frame(float dt, bool repaint) {
     const media_file_node_t *video = video_file_get(selected);
     char name[VIDEO_NAME_LEN];
     load_picture(video);
-    if (level == LIST)
+    if (level == LIST || level == PICK)
         draw_rows(&s_list, count, 1, name_of_video);
     else
-        draw_rows(&s_choice, level == ACTIONS ? ARRAY_SIZE(actions) : ARRAY_SIZE(answers), 1, name_of_choice);
+        draw_rows(&s_choice, choice_count(), 1, name_of_choice);
 
     draw_slot(16);
     if (shown_ok && !strcmp(shown_name, video->label))
@@ -216,13 +244,24 @@ static bool frame(float dt, bool repaint) {
     else
         draw_box(PIC_X, PIC_Y, PIC_W, PIC_H, 0x1C1C1E);
 
+    int size = 0;
+    const int several = level >= PICK ? count_picked(count, &size) : 0;
+    const bool asks_several = level == PICKED || level == PICK_DONE;
     video_name(video, name, sizeof(name));
-    if (level != LIST)
+    if (asks_several)
+        snprintf(name, sizeof(name), several == 1 ? "%d video" : "%d videos", several);
+    if (level != LIST && level != PICK)
         draw_text(PIC_X, PIC_Y - 28, draw_text_fit(name, 52, PIC_W), DRAW_WHITE, false, 1, "%s", name);
     draw_slot(18);
-    draw_text(PIC_X, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, false, 1, "%d MB", video->size);
-    draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, true, is_marked(video) || video->star, "%s", is_marked(video) ? "Marked" : "With marks");
-    draw_text(1240, 72, 40, DRAW_GRAY, true, 1, "%d of %d", selected + 1, count);
+    draw_text(PIC_X, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, false, 1, "%d MB", asks_several ? size : video->size);
+    if (level == PICK && picked[selected])
+        draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, DRAW_RED, true, 1, "Selected");
+    else
+        draw_text(PIC_X + PIC_W, PIC_Y + PIC_H + 62, 52, DRAW_LIGHT, true, !asks_several && (is_marked(video) || video->star), "%s", is_marked(video) ? "Marked" : "With marks");
+    if (level == PICK)
+        draw_text(1240, 72, 40, DRAW_LIGHT, true, 1, "%d selected", several);
+    else
+        draw_text(1240, 72, 40, DRAW_GRAY, true, 1, "%d of %d", selected + 1, count);
     draw_commit(repaint, 0, DRAW_HEIGHT);
     return go;
 }
@@ -246,6 +285,28 @@ static void select_by_label(const char *label) {
     spring_snap(&s_list, selected);
 }
 
+static menu_result_t delete_picked(void) {
+    return video_files_delete(picked) ? (menu_result_t){NULL} : (menu_result_t){"Not all deleted", "Please try again"};
+}
+
+static void show_rest(void) {
+    int size = 0;
+    const int place = selected - count_picked(selected, &size);
+    menu_open_videos();
+    select_video(place);
+    spring_snap(&s_list, selected);
+    turned_at -= SETTLE_MS;
+}
+
+static void start_delete(void) {
+    static char line[32];
+    const menu_work_t work = {"Deleting", line, delete_picked, video_files_delete_percent, NULL, NULL, NULL, show_rest};
+    int size = 0;
+    const int count = count_picked(get_videofile_cnt(), &size);
+    snprintf(line, sizeof(line), count == 1 ? "%d video" : "%d videos", count);
+    menu_work(&work);
+}
+
 static void press(void) {
     char path[300];
 
@@ -255,6 +316,20 @@ static void press(void) {
     }
     if (level == LIST) {
         open_level(ACTIONS);
+    } else if (level == PICK) {
+        if (picked[selected])
+            open_level(PICKED);
+        else
+            picked[selected] = true;
+    } else if (level == PICKED || level == PICK_DONE) {
+        if (choice == 1) {
+            start_delete();
+        } else if (choice == 0 && level == PICKED) {
+            picked[selected] = false;
+            open_level(PICK);
+        } else {
+            open_level(LIST);
+        }
     } else if (level == CONFIRM) {
         if (choice) {
             video_file_delete(selected);
@@ -272,8 +347,12 @@ static void press(void) {
             select_by_label(path);
             open_level(LIST);
         }
-    } else {
+    } else if (choice == 3) {
         open_level(CONFIRM);
+    } else {
+        memset(picked, 0, sizeof(picked));
+        picked[selected] = true;
+        open_level(PICK);
     }
 }
 
@@ -282,23 +361,26 @@ static void key(menu_key_t key) {
     switch (key) {
     case MENU_KEY_NEXT:
     case MENU_KEY_PREV:
-        if (level == LIST)
+        if (level == LIST || level == PICK)
             select_video(selected + d);
         else
-            choice = LV_CLAMP(0, choice + d, level == ACTIONS ? ARRAY_SIZE(actions) - 1 : 1);
+            choice = LV_CLAMP(0, choice + d, choice_count() - 1);
         break;
     case MENU_KEY_PRESS:
         press();
         break;
     case MENU_KEY_BACK:
-        if (level == LIST)
+    case MENU_KEY_HOLD: {
+        int size = 0;
+        if (level == PICK)
+            open_level(count_picked(get_videofile_cnt(), &size) ? PICK_DONE : LIST);
+        else if (level == LIST || key == MENU_KEY_HOLD)
             menu_open_screen(NULL);
         else
-            open_level(level == CONFIRM ? ACTIONS : LIST);
+            open_level(level == CONFIRM ? ACTIONS : level >= PICKED ? PICK
+                                                                    : LIST);
         break;
-    case MENU_KEY_HOLD:
-        menu_open_screen(NULL);
-        break;
+    }
     }
 }
 

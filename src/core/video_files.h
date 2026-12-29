@@ -34,6 +34,8 @@ int walk_sdcard();
 media_file_node_t *video_file_get(int seq); // newest first
 bool video_file_mark(int seq);
 bool video_file_delete(int seq);
+bool video_files_delete(const bool *wanted); // the list stays as it was until walk_sdcard()
+int video_files_delete_percent(void);
 #define VIDEO_CUT_SUFFIX "_cut"
 typedef enum {
     VIDEO_CUT_OK,

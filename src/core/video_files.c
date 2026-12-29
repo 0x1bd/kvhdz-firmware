@@ -248,6 +248,24 @@ bool video_file_delete(int seq) {
     return ok;
 }
 
+static int delete_percent;
+
+int video_files_delete_percent(void) {
+    return delete_percent;
+}
+
+bool video_files_delete(const bool *wanted) {
+    bool ok = true;
+    delete_percent = 0;
+    for (int i = 0; ok && i < media_db.count; i++) {
+        if (wanted[i])
+            ok = is_listed_card() && delete_with_extras(video_file_get(i)->filename);
+        delete_percent = (i + 1) * 100 / media_db.count;
+    }
+    sync();
+    return ok;
+}
+
 #ifndef CUT_PROGRAM
 #define CUT_PROGRAM "/mnt/app/app/record/cut"
 #endif
