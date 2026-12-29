@@ -84,8 +84,8 @@ You can change what the buttons do in `Goggles` > `Buttons`.
 **The screen stays black:** This only works if the goggles still start up.
 
 1. Unpack the `.bin` file, it's just a tar archive.
-2. Copy the two chip files to the root of the SD card. They have to be named `HDZBOXPRO_RX.bin` and `HDZBOXPRO_VA.bin`, or `HDZGOGGLE_RX.bin` and `HDZGOGGLE_VA.bin` on Goggle 1 and 2.
-3. Turn the goggles on with the card inserted and wait a few minutes. The files are deleted from the card when it's done.
+2. Copy `md5sums` and the two chip files to the root of the SD card. The chip files have to be renamed to `HDZBOXPRO_RX.bin` and `HDZBOXPRO_VA.bin`, or `HDZGOGGLE_RX.bin` and `HDZGOGGLE_VA.bin` on Goggle 1 and 2.
+3. Turn the goggles on with the card inserted and wait a few minutes. The chip files are deleted from the card when it's done.
 
 ## Build
 

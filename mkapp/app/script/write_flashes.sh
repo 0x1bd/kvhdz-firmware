@@ -158,8 +158,12 @@ function write_chip()
 }
 
 # An interrupted copy has no end. All VA files end with the same 20 bytes, RX files with one of two 8 byte endings.
+# Files with a new ending need the md5sums file from the same update next to them.
 function is_complete()
 {
+	sum=`file_md5 $1`
+	[ -n "$sum" ] && grep -q "^$sum " /mnt/extsd/md5sums 2>/dev/null && return 0
+
 	count=8
 	[ "$1" == "$VAbin" ] && count=20
 	filesize=`ls -l $1 | awk '{print $5}'`
