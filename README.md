@@ -3,7 +3,7 @@
 Custom firmware for the HDZero BoxPro and Goggle 1 and 2. Based on the official
 [HDZero goggle firmware](https://github.com/hd-zero/hdzero-goggle) 9.6.0-rc1.
 
-https://github.com/user-attachments/assets/2fcc1c2e-ac1f-4b81-8dd3-6e4c7f466465
+https://github.com/user-attachments/assets/9e455d34-81ca-43df-8620-c13fbceb331e
 
 **[Download the latest version](https://github.com/0x1bd/kvhdz-firmware/releases/latest)**
 
