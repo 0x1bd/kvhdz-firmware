@@ -25,7 +25,7 @@ typedef struct {
     uint32_t color;
     bool changing; // keeps room for the widest digits, so that the rest stays in place
     int bars, level[4];
-    bool marked; // gets a red line
+    bool marked; // gets a line below it
 } hud_item_t;
 
 typedef struct {
@@ -35,6 +35,7 @@ typedef struct {
     int count;
 } hud_t;
 
+uint32_t menu_hud_mark(void); // color of the line under the selected part
 hud_item_t *menu_hud_item(hud_t *hud, hud_kind_t kind, uint32_t color, const char *fmt, ...);
 
 typedef struct {

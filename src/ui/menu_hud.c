@@ -7,6 +7,8 @@
 
 #include <lvgl/lvgl.h>
 
+#include "core/settings.h"
+#include "ui/menu_colors.h"
 #include "ui/menu_draw.h"
 
 #define BLACK     0xFF010101
@@ -21,6 +23,10 @@
 #define METER     110
 #define OUTLINE   2
 #define MARGIN    8
+
+uint32_t menu_hud_mark(void) {
+    return g_setting.osd.color ? osd_colors[g_setting.osd.color] : 0xFF2828; // white is too close to the text
+}
 
 hud_item_t *menu_hud_item(hud_t *hud, hud_kind_t kind, uint32_t color, const char *fmt, ...) {
     static hud_item_t dummy;
@@ -124,7 +130,7 @@ hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud) {
         const hud_item_t *item = &hud->items[i];
         draw_hud_item(item, x, base, s);
         if (item->marked)
-            draw_box((int)x, lroundf(base + 4 * s), lroundf(item_width(item) * s), lroundf(4 * s), 0xFF2828);
+            draw_box((int)x, lroundf(base + 4 * s), lroundf(item_width(item) * s), lroundf(4 * s), menu_hud_mark());
         x += (item_width(&hud->items[i]) + GAP) * s;
     }
 

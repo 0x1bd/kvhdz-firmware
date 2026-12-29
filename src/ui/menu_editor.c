@@ -44,7 +44,7 @@ static void draw_line(float x, float base, float w, bool snap) {
     }
     const float left = mark_x.p, top = mark_y.p + 7, width = mark_w.p;
     draw_bar(left + width / 2, top - 2, top + 6, width + 4, 0);
-    draw_bar(left + width / 2, top, top + 4, width < 1 ? 0 : width, width < 1 ? 0 : 0xFF2828);
+    draw_bar(left + width / 2, top, top + 4, width < 1 ? 0 : width, width < 1 ? 0 : menu_hud_mark());
 }
 
 static bool is_switch(const menu_item_t *m) {
