@@ -157,14 +157,28 @@ function write_chip()
 	fi
 }
 
+# An interrupted copy has no end. All VA files end with the same 20 bytes, RX files with one of two 8 byte endings.
+function is_complete()
+{
+	count=8
+	[ "$1" == "$VAbin" ] && count=20
+	filesize=`ls -l $1 | awk '{print $5}'`
+	[ "$filesize" -gt $count ] || return 1
+	dd if=$1 of=$READBACK bs=1 skip=$((filesize - count)) count=$count 2>/dev/null
+	end=`file_md5 $READBACK`
+	rm -f $READBACK
+	if [ "$1" == "$VAbin" ]; then
+		[ "$end" == "724c8fb27dfaf8274b89c907d84163d9" ]
+	else
+		[ "$end" == "8590759a7f0b9bc0036d182c12950771" ] || [ "$end" == "48b05ee0f98d7a01ee11dac7a03d2ec7" ]
+	fi
+}
+
 # eg: check_mtd_write /dev/mtdX required-size bin-file
 function check_mtd_write()
 {
-	# an interrupted copy leaves an empty or short file
-	smallest=4096
-	[ "$3" == "$VAbin" ] && smallest=1000000
-	if [ `ls -l $3 | awk '{print $5}'` -lt $smallest ]; then
-		echo "$3 is too small, $1 is not changed"
+	if ! is_complete $3; then
+		echo "$3 is not complete or not a chip file, $1 is not changed"
 		beep_failure
 		return 1
 	fi
