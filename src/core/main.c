@@ -52,8 +52,6 @@ SDL_mutex *global_sdl_mutex;
 #include "ui/menu_screen.h"
 #include "util/sdcard.h"
 
-int gif_cnt = 0;
-
 static source_t start_source(void) {
     const int source = g_setting.autoscan.source == SETTING_AUTOSCAN_SOURCE_LAST ? g_setting.autoscan.last_source : g_setting.autoscan.source;
     switch (source) {
@@ -174,9 +172,6 @@ int main(int argc, char *argv[]) {
     create_threads();
     sdcard_auto_repair();
 
-    // 8. Synthetic counter for gif refresh
-    gif_cnt = 0;
-
     // Head alarm
     head_alarm_init();
 
@@ -221,7 +216,6 @@ int main(int argc, char *argv[]) {
         pthread_mutex_unlock(&lvgl_mutex);
         if (!ui_flip_pace())
             usleep(wait);
-        gif_cnt++;
     }
     return 0;
 }

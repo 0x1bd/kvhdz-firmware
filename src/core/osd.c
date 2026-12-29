@@ -47,61 +47,15 @@
 extern const lv_font_t conthrax_26;
 extern const lv_font_t robotomono_26;
 
-typedef enum {
-    FC_VARIANT_UNKNOWN = 0,
-    FC_VARIANT_ARDU,
-    FC_VARIANT_BTFL,
-    FC_VARIANT_EMUF,
-    FC_VARIANT_INAV,
-    FC_VARIANT_QUIC
-} fc_variant_t;
-
 //////////////////////////////////////////////////////////////////
 // local
 static sem_t osd_semaphore;
 static osd_resource_t is_fhd;
-static fc_variant_t g_fc_variant_type = FC_VARIANT_UNKNOWN;
 
 static uint16_t osd_buf_shadow[HD_VMAX][HD_HMAX];
-static char clock_date[32] = {"2023/08/10"},
-            clock_time[32] = {"12:00:00"},
-            clock_format[8] = {"PM"};
-static int clock_format_offsets[OSD_RESOURCE_TOTAL];
 
 static lv_style_t style_osd;
 extern pthread_mutex_t lvgl_mutex;
-extern int gif_cnt;
-
-// Use SDCARD for Embedded Glyph if the glyph exists otherwise use goggle FS
-void osd_resource_path(char *buf, const char *fmt, osd_resource_t osd_resource_type, ...) {
-    char filename[128];
-    char buf2[128];
-
-    va_list args;
-    va_start(args, osd_resource_type);
-    vsnprintf(filename, sizeof(filename), fmt, args);
-    va_end(args);
-    strcpy(buf2, buf);
-    strcpy(buf, RESOURCE_PATH_SDCARD);
-
-    if (osd_resource_type == OSD_RESOURCE_1080) {
-        strcat(buf, "FHD/");
-    }
-    strcat(buf, filename);
-
-    if (access(buf, F_OK) != 0) {
-        strcpy(buf, buf2);
-        strcpy(buf, RESOURCE_PATH);
-        if (osd_resource_type == OSD_RESOURCE_1080) {
-            strcat(buf, "FHD/");
-        }
-        strcat(buf, filename);
-    }
-
-    memmove(buf + 2, buf, strlen(buf) + 2);
-    buf[0] = 'A';
-    buf[1] = ':';
-}
 
 void osd_toggle() {
     g_setting.osd.is_visible = !g_setting.osd.is_visible;
@@ -493,11 +447,6 @@ int osd_init(void) {
 
     is_fhd = 0;
 
-    // Update clock
-    rtc_get_clock_osd_str(clock_date, sizeof(clock_date),
-                          clock_time, sizeof(clock_time),
-                          clock_format, sizeof(clock_format));
-
     create_osd_scr();
 
     fc_osd_init(0, OFFSET_X, OFFSET_Y);
@@ -645,40 +594,6 @@ void load_fc_osd_font(uint8_t fhd) {
         snprintf(fp[0], sizeof(fp[0]), "%s%s_000.bmp", FC_OSD_SDCARD_PATH, fc_variant);
         snprintf(fp[1], sizeof(fp[1]), "%s%s_000.bmp", FC_OSD_LOCAL_PATH, fc_variant);
         snprintf(fp[2], sizeof(fp[2]), "%sBTFL_000.bmp", FC_OSD_LOCAL_PATH);
-    }
-
-    // Optimized for runtime execution
-    if (0 == strncmp(fc_variant, "ARDU", sizeof(fc_variant))) {
-        g_fc_variant_type = FC_VARIANT_ARDU;
-    } else if (0 == strncmp(fc_variant, "BTFL", sizeof(fc_variant))) {
-        g_fc_variant_type = FC_VARIANT_BTFL;
-    } else if (0 == strncmp(fc_variant, "EMUF", sizeof(fc_variant))) {
-        g_fc_variant_type = FC_VARIANT_EMUF;
-    } else if (0 == strncmp(fc_variant, "INAV", sizeof(fc_variant))) {
-        g_fc_variant_type = FC_VARIANT_INAV;
-    } else if (0 == strncmp(fc_variant, "QUIC", sizeof(fc_variant))) {
-        g_fc_variant_type = FC_VARIANT_QUIC;
-    } else {
-        g_fc_variant_type = FC_VARIANT_UNKNOWN;
-    }
-
-    // Bind Clock format to time OSD offsets
-    switch (g_fc_variant_type) {
-    case FC_VARIANT_ARDU:
-    case FC_VARIANT_BTFL:
-    case FC_VARIANT_EMUF:
-    case FC_VARIANT_INAV:
-        clock_format_offsets[OSD_RESOURCE_720] = 150;
-        clock_format_offsets[OSD_RESOURCE_1080] = 100;
-        break;
-    case FC_VARIANT_QUIC:
-        clock_format_offsets[OSD_RESOURCE_720] = 140;
-        clock_format_offsets[OSD_RESOURCE_1080] = 90;
-        break;
-    default:
-        clock_format_offsets[OSD_RESOURCE_720] = 124;
-        clock_format_offsets[OSD_RESOURCE_1080] = 74;
-        break;
     }
 
     for (i = 0; i < 3; i++) {

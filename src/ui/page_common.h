@@ -23,9 +23,6 @@ extern "C" {
 #define FC_OSD_LOCAL_PATH  "/mnt/app/resource/OSD/FC/"
 #define FC_OSD_SDCARD_PATH "/mnt/extsd/resource/OSD/FC/"
 
-#define RESOURCE_PATH        "/mnt/app/resource/OSD/GOGGLE/"
-#define RESOURCE_PATH_SDCARD "/mnt/extsd/resource/OSD/GOGGLE/"
-
 typedef enum {
     SOURCE_HDZERO = 0,
     SOURCE_HDMI_IN = 1,
