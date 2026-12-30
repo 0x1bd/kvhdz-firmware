@@ -168,6 +168,7 @@ typedef struct {
     setting_osd_goggle_element_positions_t position;
 } setting_osd_goggle_element_t;
 
+// the numbers are stored in the settings, new ones go to the end
 typedef enum {
     OSD_GOGGLE_TOPFAN_SPEED = 0,
     OSD_GOGGLE_LATENCY_LOCK,
@@ -187,11 +188,24 @@ typedef enum {
     OSD_GOGGLE_TEMP_TOP,
     OSD_GOGGLE_TEMP_LEFT,
     OSD_GOGGLE_TEMP_RIGHT,
+    OSD_GOGGLE_NAME,
 
     OSD_GOGGLE_NUM,
 } osd_goggle_element_e;
 
 #define OSD_NAME_MAX 12
+
+typedef enum {
+    OSD_ALIGN_ROW, // was not moved, stays in the row
+    OSD_ALIGN_LEFT,
+    OSD_ALIGN_MIDDLE,
+    OSD_ALIGN_RIGHT,
+} osd_align_t;
+
+typedef struct {
+    osd_align_t align; // x is the side that stays in place when the text gets longer
+    int x, y;
+} osd_place_t;
 
 typedef struct {
     int orbit;
@@ -199,7 +213,8 @@ typedef struct {
     setting_osd_show_at_startup_t startup_visibility;
     bool is_visible;
     setting_osd_goggle_element_t element[OSD_GOGGLE_NUM];
-    setting_osd_goggle_element_positions_t row; // all elements in one row
+    setting_osd_goggle_element_positions_t row; // everything that was not moved
+    osd_place_t place[2][OSD_GOGGLE_NUM];       // 4:3 and 16:9
     int size;                                   // 0 to 2
     int signal_bar;
     int signal_colors;
@@ -351,6 +366,7 @@ void settings_load(void);
 bool settings_get_bool(char *section, char *key, bool default_val);
 int settings_put_bool(char *section, char *key, bool value);
 
+void settings_put_osd_places(void);
 int settings_put_osd_element(const setting_osd_goggle_element_t *element, char *config_name);
 int settings_put_osd_element_pos_y(const setting_osd_goggle_element_positions_t *pos, char *config_name);
 int settings_put_osd_element_pos_x(const setting_osd_goggle_element_positions_t *pos, char *config_name);

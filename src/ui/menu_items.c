@@ -11,6 +11,7 @@
 #include "core/fan_control.h"
 #include "core/ht.h"
 #include "core/osd.h"
+#include "core/osd_move.h"
 #include "core/scan.h"
 #include "core/settings.h"
 #include "core/sleep_mode.h"
@@ -269,6 +270,7 @@ static const menu_item_t goggles[] = {
 };
 
 static const menu_item_t info[] = {
+    {ACTION("Move", osd_move_start)},
     {SHOWN("Channel", CHANNEL, "channel")},
     {SHOWN("Voltage", BATTERY_VOLTAGE, "battery_voltage")},
     {SHOWN("Recording", SD_REC, "sd_rec")},
@@ -284,8 +286,6 @@ static const menu_item_t info[] = {
     {CHOICE("Signal style", osd.signal_bar, "osd", "signal_bar", "Steps", "Bar")},
     {SWITCH("Signal colors", osd.signal_colors, "osd", "signal_colors")},
     {CHOICE("Size", osd.size, "osd", "size", "Small", "Normal", "Large")},
-    {.name = "Up, down", .type = MENU_NUMBER, .max = 666, .step = 2, .get = get_row_y, .set = set_row_y, .saved = save_row},
-    {.name = "Left, right", .type = MENU_NUMBER, .max = 1240, .step = 4, .get = get_row_x, .set = set_row_x, .saved = save_row},
     {ACTION("Reset all", reset_row), .confirm = true},
 };
 

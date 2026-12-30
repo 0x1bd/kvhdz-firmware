@@ -14,7 +14,7 @@
 #include "core/common.hh"
 #include "core/input_actions.h"
 #include "core/osd.h"
-#include "core/osd_row.h"
+#include "core/osd_move.h"
 #include "core/scan.h"
 #include "core/sdcard_tools.h"
 #include "core/settings.h"
@@ -511,7 +511,7 @@ static void place_strip(void) {
     load_items();
     static bool was_editing = false;
     const bool editing = level == 2;
-    const menu_rows_t rows = menu_editor_place(osd_row_y(), live->lines, editing);
+    const menu_rows_t rows = menu_editor_place(live->lines, editing);
     repaint |= editing != was_editing;
     was_editing = editing;
     if (rows.y == strip.y && rows.h == strip.h && !repaint)
@@ -545,6 +545,13 @@ static void stop_live(void) {
 }
 
 static void live_frame(float dt) {
+    if (osd_move_is_on()) { // only the OSD is shown
+        if (strip.h)
+            ui_keep_rows(0, 0);
+        strip = (menu_rows_t){0, 0};
+        return;
+    }
+
     static bool was_scaled = false;
     if (ui_is_scaled() != was_scaled) { // the camera has changed its resolution
         was_scaled = !was_scaled;
@@ -830,6 +837,10 @@ static void handle_key(menu_key_t key) {
 
     if (!menu_takes_keys() || leaving)
         return;
+    if (osd_move_is_on()) {
+        osd_move_key(key);
+        return;
+    }
     if (key == MENU_KEY_HOLD && g_setting.menu.hold_goes_back)
         key = MENU_KEY_BACK;
     if (screen) {

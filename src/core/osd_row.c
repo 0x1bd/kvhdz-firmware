@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "core/app_state.h"
@@ -11,6 +12,7 @@
 #include "core/dvr.h"
 #include "core/msp_displayport.h"
 #include "core/osd.h"
+#include "core/osd_move.h"
 #include "core/settings.h"
 #include "core/source.h"
 #include "driver/dm5680.h"
@@ -22,6 +24,7 @@
 #include "ui/menu_colors.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_hud.h"
+#include "ui/menu_spring.h"
 #include "ui/menu_view.h"
 #include "ui/page_common.h"
 #include "ui/ui_porting.h"
@@ -31,31 +34,44 @@
 #define UPDATE_MS    500
 #define HDZERO_SCALE (40.f / MENU_HUD_H) // the OSD of the drone starts at y 40
 
-static uint32_t pixels[MENU_HUD_W * MENU_HUD_H];
-static lv_img_dsc_t picture = {.header.cf = LV_IMG_CF_TRUE_COLOR, .data = (const uint8_t *)pixels};
-static lv_obj_t *image[2];
+typedef struct {
+    lv_obj_t *image[2];
+    lv_img_dsc_t picture;
+    uint32_t *pixels;
+    int room; // in pixels
+    hud_item_t item;
+    float scale;
+    bool visible, fhd;
+    uint32_t drawn_at;
+    spring_t x, y;
+} part_t;
 
-#ifndef HDZBOXPRO
-static uint32_t large_pixels[MENU_HUD_W * 3 / 2 * (MENU_HUD_H * 3 / 2)];
-#endif
+static part_t parts[OSD_GOGGLE_NUM];
+static osd_box_t boxes[OSD_GOGGLE_NUM];
+static int box_count;
+static bool idle[OSD_GOGGLE_NUM]; // only shown to be moved
 
 void osd_row_create(lv_obj_t *parent, bool fhd) {
-    image[fhd] = lv_img_create(parent);
-    lv_obj_add_flag(image[fhd], LV_OBJ_FLAG_HIDDEN);
+    osd_move_create_lines(parent, fhd);
+    for (int i = 0; i < OSD_GOGGLE_NUM; i++) {
+        parts[i].image[fhd] = lv_img_create(parent);
+        lv_obj_add_flag(parts[i].image[fhd], LV_OBJ_FLAG_HIDDEN);
+    }
+    osd_move_create_arrows(parent, fhd);
 }
 
-static const setting_osd_goggle_element_position_t *place(void) {
-    return g_setting.osd.embedded_mode == EMBEDDED_16x9 ? &g_setting.osd.row.mode_16_9 : &g_setting.osd.row.mode_4_3;
+int osd_row_count(int y, int h) {
+    int n = 0;
+    for (int i = 0; i < box_count; i++)
+        n += boxes[i].y < y + h && y < boxes[i].y + boxes[i].h;
+    return n;
 }
 
-int osd_row_y(void) {
-    return place()->y;
-}
-
-// What has nothing to show is still visible while it is selected in the menu.
+// What has nothing to show is still visible while it is selected in the menu, or while something is moved.
 static bool wanted(osd_goggle_element_e element, bool has_value) {
     const bool *show = &g_setting.osd.element[element].show;
-    return (*show && has_value) || menu_is_at(show);
+    idle[element] = !has_value;
+    return (*show && (has_value || osd_move_is_on())) || menu_is_at(show);
 }
 
 static hud_item_t *add(hud_t *hud, osd_goggle_element_e element, hud_kind_t kind, uint32_t color, const char *fmt, ...) {
@@ -65,8 +81,8 @@ static hud_item_t *add(hud_t *hud, osd_goggle_element_e element, hud_kind_t kind
     va_start(args, fmt);
     vsnprintf(text, sizeof(text), fmt, args);
     va_end(args);
-    hud_item_t *item = menu_hud_item(hud, kind, *show ? color : HIDDEN, "%s", text);
-    item->marked = menu_is_at(show);
+    hud_item_t *item = menu_hud_item(hud, element, kind, *show ? color : HIDDEN, "%s", text);
+    item->marked = menu_is_at(show) || osd_move_is_at(element);
     return item;
 }
 
@@ -87,8 +103,10 @@ static int signal_level(void) {
 static uint32_t signal_color(int percent) {
     const uint32_t colors[] = {normal(), 0xFF8000, ALERT};
     static int weak = 0;
-    const int now = percent <= 20 ? 2 : percent <= 40 ? 1 : 0;
-    const int before = percent <= 30 ? 2 : percent <= 50 ? 1 : 0; // doesn't flicker between two colors
+    const int now = percent <= 20 ? 2 : percent <= 40 ? 1
+                                                      : 0;
+    const int before = percent <= 30 ? 2 : percent <= 50 ? 1
+                                                         : 0; // doesn't flicker between two colors
     weak = LV_CLAMP(now, weak, before);
     return g_setting.osd.signal_colors ? colors[weak] : normal();
 }
@@ -104,7 +122,9 @@ static void add_battery(hud_t *hud, bool visible, bool warn) {
 
     if (warn)
         add(hud, OSD_GOGGLE_BATTERY_LOW, HUD_TEXT, ALERT, "Low battery %s", volt)->changing = true;
-    else if (visible && wanted(OSD_GOGGLE_BATTERY_VOLTAGE, true))
+    // the warning takes its place in the row
+    const bool replaced = warn && !osd_move_is_on() && !osd_is_moved(OSD_GOGGLE_BATTERY_LOW);
+    if (visible && !replaced && wanted(OSD_GOGGLE_BATTERY_VOLTAGE, true))
         add(hud, OSD_GOGGLE_BATTERY_VOLTAGE, HUD_TEXT, battery_is_low() ? ALERT : battery_get_color(normal()), "%s", volt)->changing = true;
 }
 
@@ -162,7 +182,8 @@ static void add_reception(hud_t *hud, bool hdzero, bool analog) {
     const bool has_temp = hdzero && vtxTempInfo & 0x80;
     if (wanted(OSD_GOGGLE_VTX_TEMP, has_temp)) {
         const int heat = has_temp ? LV_CLAMP(1, vtxTempInfo & 0xF, 8) : 1;
-        const uint32_t color = heat == 8 ? ALERT : heat == 7 ? 0xFF8000 : normal();
+        const uint32_t color = heat == 8 ? ALERT : heat == 7 ? 0xFF8000
+                                                             : normal();
         add(hud, OSD_GOGGLE_VTX_TEMP, HUD_TEXT, color, "VTX %d", heat);
     }
 }
@@ -179,6 +200,16 @@ static void add_clock(hud_t *hud) {
         add(hud, OSD_GOGGLE_CLOCK_DATE, HUD_TEXT, normal(), "%s", date);
 }
 
+static void idle_to_end(hud_t *hud) {
+    static hud_t from;
+    from = *hud;
+    hud->count = 0;
+    for (int last = 0; last < 2; last++)
+        for (int i = 0; i < from.count; i++)
+            if (idle[from.items[i].element] == last)
+                hud->items[hud->count++] = from.items[i];
+}
+
 static void collect(hud_t *hud) {
     const bool preview = g_app_state == APP_STATE_OSD_ELEMENT_PREV;
     const bool hdzero = g_source_info.source == SOURCE_HDZERO, analog = g_source_info.source == SOURCE_AV_MODULE && source_has_tuner();
@@ -186,75 +217,131 @@ static void collect(hud_t *hud) {
 
     static const float sizes[] = {.65f, .8f, 1};
     memset(hud, 0, sizeof(*hud));
-    hud->x = place()->x;
     hud->scale = sizes[LV_CLAMP(0, g_setting.osd.size, 2)];
     if (hdzero)
         hud->scale = LV_MIN(hud->scale, HDZERO_SCALE);
 
     if (channel_osd_mode & 0x80)
-        menu_hud_item(hud, HUD_TEXT, normal(), "To %s?", channel2str(hdzero, g_setting.source.hdzero_band, channel_osd_mode & 0x7F));
-    else if (visible && (hdzero || analog) && wanted(OSD_GOGGLE_CHANNEL, true))
+        menu_hud_item(hud, OSD_GOGGLE_CHANNEL, HUD_TEXT, normal(), "To %s?", channel2str(hdzero, g_setting.source.hdzero_band, channel_osd_mode & 0x7F));
+    else if (visible && (hdzero || analog || osd_move_is_on()) && wanted(OSD_GOGGLE_CHANNEL, true))
         add(hud, OSD_GOGGLE_CHANNEL, HUD_TEXT, normal(), "%s",
             channel2str(hdzero, g_setting.source.hdzero_band, (hdzero ? g_setting.scan.channel : g_setting.source.analog_channel) & 0x7F));
 
     if (visible && g_setting.osd.name[0])
-        menu_hud_item(hud, HUD_TEXT, normal(), "%s", g_setting.osd.name);
+        menu_hud_item(hud, OSD_GOGGLE_NAME, HUD_TEXT, normal(), "%s", g_setting.osd.name)->marked = osd_move_is_at(OSD_GOGGLE_NAME);
 
     const bool low = battery_is_low() && g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
     add_battery(hud, visible, wanted(OSD_GOGGLE_BATTERY_LOW, low) || (battery_is_low() && battery_is_silenced()));
     if (visible) {
-        add_recording(hud);
         add_reception(hud, hdzero, analog);
         if (wanted(OSD_GOGGLE_LATENCY_LOCK, g_latency_locked))
             add(hud, OSD_GOGGLE_LATENCY_LOCK, HUD_TEXT, normal(), "Locked");
         if (wanted(OSD_GOGGLE_TOPFAN_SPEED, true))
             add(hud, OSD_GOGGLE_TOPFAN_SPEED, HUD_TEXT, normal(), "Fan %d", fan_speed.top);
         add_clock(hud);
-        if (g_setting.storage.selftest && wanted(OSD_GOGGLE_TEMP_TOP, true))
-            menu_hud_item(hud, HUD_TEXT, normal(), "T:%d-%d", fan_speed.top, g_temperature.top / 10);
+        if (g_setting.storage.selftest) {
+            add(hud, OSD_GOGGLE_TEMP_TOP, HUD_TEXT, normal(), "T:%d-%d", fan_speed.top, g_temperature.top / 10);
+#ifndef HDZBOXPRO
+            add(hud, OSD_GOGGLE_TEMP_LEFT, HUD_TEXT, normal(), "L:%d-%d", fan_speed.left, g_temperature.left / 10);
+            add(hud, OSD_GOGGLE_TEMP_RIGHT, HUD_TEXT, normal(), "R:%d-%d", fan_speed.right, g_temperature.right / 10);
+#endif
+        }
+        add_recording(hud);
     }
     if (wanted(OSD_GOGGLE_VRX_TEMP, g_temperature.is_overheat))
         add(hud, OSD_GOGGLE_VRX_TEMP, HUD_TEXT, ALERT, "Goggles too hot");
+    if (osd_move_is_on())
+        idle_to_end(hud); // no gaps when they are gone
 }
 
-static void show(bool fhd, hud_area_t area) {
-    lv_obj_t *obj = image[fhd];
-    if (!area.w) {
-        lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+// 1.5 times, without half transparent pixels: they can't be mixed with the video
+static void scale_up(uint32_t *to, const uint32_t *from, int w, int h) {
+    const int out_w = w + w / 2, out_h = h + h / 2;
+    ui_scale(to, out_w, from, w, w, h);
+    for (int i = 0; i < out_w * out_h; i++)
+        if (to[i] >> 24)
+            to[i] = to[i] & 0xFFFFFF ? to[i] | 0xFF000000 : 0xFF010101;
+}
+
+static void draw(part_t *p, const hud_item_t *item, float scale, bool fhd) {
+    const int w = menu_hud_width(item, scale), h = menu_hud_height(scale);
+    static uint32_t small[MENU_HUD_W * MENU_HUD_H];
+    const int out_w = fhd ? w + w / 2 : w, out_h = fhd ? h + h / 2 : h;
+
+    if (out_w * (out_h + 1) > p->room) {
+        p->room = out_w * (out_h + 1);
+        free(p->pixels);
+        p->pixels = malloc(p->room * sizeof(*p->pixels));
+    }
+    menu_hud_draw(small, item, scale);
+    if (fhd)
+        scale_up(p->pixels, small, w, h);
+    else
+        memcpy(p->pixels, small, w * h * sizeof(*small));
+
+    p->picture.header.cf = LV_IMG_CF_TRUE_COLOR_ALPHA;
+    p->picture.header.w = out_w, p->picture.header.h = out_h;
+    p->picture.data = (const uint8_t *)p->pixels;
+    p->picture.data_size = out_w * out_h * sizeof(*p->pixels);
+    lv_img_set_src(p->image[fhd], &p->picture);
+    lv_obj_clear_flag(p->image[fhd], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_invalidate(p->image[fhd]);
+}
+
+static void update_part(part_t *p, const hud_item_t *item, float scale, bool fhd) {
+    const bool urgent = !p->visible || p->fhd != fhd || p->scale != scale || item->element == OSD_GOGGLE_CHANNEL || menu_is_live();
+    if (!urgent && lv_tick_elaps(p->drawn_at) < UPDATE_MS)
         return;
+    if (p->visible && p->fhd == fhd && p->scale == scale && !memcmp(&p->item, item, sizeof(*item)))
+        return;
+    if (p->visible && p->fhd != fhd)
+        lv_obj_add_flag(p->image[p->fhd], LV_OBJ_FLAG_HIDDEN);
+    draw(p, item, scale, fhd);
+    p->item = *item;
+    p->scale = scale, p->fhd = fhd;
+    p->drawn_at = lv_tick_get();
+}
+
+static void place_part(part_t *p, const osd_box_t *box, float dt, int pad) {
+    spring_to(&p->x, box->x, SPRING_TEXT);
+    spring_to(&p->y, box->y, SPRING_TEXT);
+    if (!p->visible || !menu_is_live()) {
+        spring_snap(&p->x, box->x);
+        spring_snap(&p->y, box->y);
+    } else {
+        spring_step(&p->x, .5f, dt);
+        spring_step(&p->y, .5f, dt);
     }
-#ifndef HDZBOXPRO
-    if (fhd) {
-        const int w = area.w + area.w / 2;
-        ui_scale(large_pixels, w, pixels, area.w, area.w, area.h);
-        area.w = w, area.h += area.h / 2;
-    }
-    picture.data = (const uint8_t *)(fhd ? large_pixels : pixels);
-#endif
-    picture.header.w = area.w, picture.header.h = area.h;
-    picture.data_size = area.w * area.h * 4;
-    lv_img_set_src(obj, &picture);
-    lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_invalidate(obj);
+    const int x = lroundf(p->x.p) - MENU_HUD_MARGIN, y = lroundf(p->y.p);
+    lv_obj_set_pos(p->image[p->fhd], (p->fhd ? x * 3 / 2 : x) - pad, (p->fhd ? y * 3 / 2 : y) - pad);
 }
 
 void osd_row_update(bool fhd) {
-    static hud_t shown;
-    static uint32_t drawn_at;
-    static hud_area_t area;
-    static bool was_fhd;
+    static uint32_t updated_at;
+    bool wanted_now[OSD_GOGGLE_NUM] = {false};
     hud_t hud;
 
+    const float dt = LV_CLAMP(1, lv_tick_elaps(updated_at), 50) / 1000.f;
+    updated_at = lv_tick_get();
     collect(&hud);
-    const bool urgent = fhd != was_fhd || hud.count != shown.count || hud.x != shown.x ||
-                        hud.scale != shown.scale || strcmp(hud.items[0].text, shown.items[0].text);
-    if (urgent || (memcmp(&hud, &shown, sizeof(hud)) && (menu_is_live() || lv_tick_elaps(drawn_at) >= UPDATE_MS))) {
-        area = menu_hud_draw(pixels, &hud);
-        shown = hud;
-        was_fhd = fhd;
-        drawn_at = lv_tick_get();
-        show(fhd, area);
+    const int pad = lv_obj_get_style_pad_left(lv_obj_get_parent(parts[0].image[fhd]), 0);
+    for (int i = 0; i < hud.count; i++) {
+        part_t *p = &parts[hud.items[i].element];
+        update_part(p, &hud.items[i], hud.scale, fhd);
+        boxes[i] = (osd_box_t){hud.items[i].element, 0, 0, menu_hud_width(&p->item, p->scale) - 2 * MENU_HUD_MARGIN, menu_hud_height(p->scale)};
     }
-    const int y = place()->y;
-    lv_obj_set_pos(image[fhd], fhd ? area.x * 3 / 2 : area.x, fhd ? y * 3 / 2 : y);
+    box_count = hud.count;
+    osd_place_all(boxes, box_count, hud.scale, fhd ? pad * 2 / 3 : pad);
+    for (int i = 0; i < box_count; i++) {
+        part_t *p = &parts[boxes[i].element];
+        place_part(p, &boxes[i], dt, pad);
+        p->visible = wanted_now[boxes[i].element] = true;
+    }
+    for (int i = 0; i < OSD_GOGGLE_NUM; i++) {
+        if (parts[i].visible && !wanted_now[i]) {
+            lv_obj_add_flag(parts[i].image[parts[i].fhd], LV_OBJ_FLAG_HIDDEN);
+            parts[i].visible = false;
+        }
+    }
+    osd_move_update(boxes, box_count, fhd, pad);
 }

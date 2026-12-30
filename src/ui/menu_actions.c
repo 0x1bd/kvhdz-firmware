@@ -16,6 +16,7 @@
 #include "core/ht.h"
 #include "core/input_actions.h"
 #include "core/osd.h"
+#include "core/osd_move.h"
 #include "core/picture.h"
 #include "core/sdcard_tools.h"
 #include "core/settings.h"
@@ -200,18 +201,6 @@ void text_alarm_angle(char *buf, int len, int value) {
         snprintf(buf, len, "%d", g_setting.ht.alarm_angle);
 }
 
-#define ROW(axis) (*(g_setting.osd.embedded_mode == EMBEDDED_16x9 ? &g_setting.osd.row.mode_16_9.axis : &g_setting.osd.row.mode_4_3.axis))
-
-int get_row_x(void) { return ROW(x); }
-int get_row_y(void) { return ROW(y); }
-void set_row_x(int x) { ROW(x) = x; }
-void set_row_y(int y) { ROW(y) = y; }
-
-void save_row(void) {
-    settings_put_osd_element_pos_x(&g_setting.osd.row, "row");
-    settings_put_osd_element_pos_y(&g_setting.osd.row, "row");
-}
-
 #define ANTENNA(i) g_setting.osd.element[OSD_GOGGLE_ANT0 + (i)].show
 
 int get_antennas(void) { return ANTENNA(0) || ANTENNA(1) || ANTENNA(2) || ANTENNA(3); }
@@ -228,15 +217,14 @@ void save_antennas(void) {
 }
 
 void reset_row(void) {
-    static char *const keys[OSD_GOGGLE_NUM] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
+    static char *const keys[OSD_GOGGLE_NAME] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
                                                "clock_date", "clock_time", "channel", "sd_rec", "vlq", "ant0", "ant1", "ant2", "ant3",
                                                "goggle_temp_top", "goggle_temp_left", "goggle_temp_right"};
-    for (int i = 0; i < OSD_GOGGLE_NUM; i++) {
+    for (int i = 0; i < OSD_GOGGLE_NAME; i++) {
         g_setting.osd.element[i].show = g_setting_defaults.osd.element[i].show;
         settings_put_osd_element_shown(g_setting.osd.element[i].show, keys[i]);
     }
-    g_setting.osd.row = g_setting_defaults.osd.row;
-    save_row();
+    osd_move_reset();
     g_setting.osd.signal_bar = g_setting_defaults.osd.signal_bar;
     ini_putl("osd", "signal_bar", g_setting.osd.signal_bar, SETTING_INI);
     g_setting.osd.signal_colors = g_setting_defaults.osd.signal_colors;

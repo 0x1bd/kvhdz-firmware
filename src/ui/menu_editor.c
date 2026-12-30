@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "core/osd_row.h"
 #include "ui/menu_draw.h"
 #include "ui/menu_hud.h"
 #include "ui/menu_spring.h"
@@ -17,13 +18,14 @@
 
 static spring_t mark_x, mark_y, mark_w;
 
-menu_rows_t menu_editor_place(int osd_y, int lines, bool editing) {
+menu_rows_t menu_editor_place(int lines, bool editing) {
     const int h = editing ? VALUE_H : (lines * LINE_H + 47) / 24 * 24;
     const int places[] = {(lines > 3 ? 528 : 600) - h, 192, DRAW_HEIGHT - h, 0}; // most drones show something below
-    for (int i = 0; i < 3; i++)
-        if (osd_y + MENU_HUD_H <= places[i] || osd_y >= places[i] + h)
-            return (menu_rows_t){places[i], h};
-    return (menu_rows_t){0, h};
+    int best = 0;
+    for (int i = 1; i < 4; i++)
+        if (osd_row_count(places[i], h) < osd_row_count(places[best], h))
+            best = i;
+    return (menu_rows_t){places[best], h};
 }
 
 bool menu_editor_step(float dt) {

@@ -20,6 +20,7 @@ typedef enum {
 } hud_kind_t;
 
 typedef struct {
+    int element; // osd_goggle_element_e
     hud_kind_t kind;
     char text[28];
     uint32_t color;
@@ -29,21 +30,20 @@ typedef struct {
 } hud_item_t;
 
 typedef struct {
-    int x;       // where the first item starts
-    float scale; // 1 = full height, gets smaller if there is too much to show
+    float scale; // 1 = full height
     hud_item_t items[HUD_ITEMS];
     int count;
 } hud_t;
 
 uint32_t menu_hud_mark(void); // color of the line under the selected part
-hud_item_t *menu_hud_item(hud_t *hud, hud_kind_t kind, uint32_t color, const char *fmt, ...);
+hud_item_t *menu_hud_item(hud_t *hud, int element, hud_kind_t kind, uint32_t color, const char *fmt, ...);
 
-typedef struct {
-    int x, w, h; // w 0 = nothing to show
-} hud_area_t;
+#define MENU_HUD_MARGIN 8 // left and right of the item in its picture
 
-// pixels has room for MENU_HUD_W * MENU_HUD_H, the rows are area.w wide
-hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud);
+int menu_hud_width(const hud_item_t *item, float scale); // with the margins
+int menu_hud_height(float scale);
+// Transparent around the item, pixels has room for width * height
+void menu_hud_draw(uint32_t *pixels, const hud_item_t *item, float scale);
 
 // Shows the video instead of black. It can't be mixed with other colors, so soft edges get a dark outline.
 // Up to MENU_HUD_W * MENU_HUD_H pixels.

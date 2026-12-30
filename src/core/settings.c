@@ -296,6 +296,34 @@ int settings_put_osd_element(const setting_osd_goggle_element_t *element, char *
     return ret;
 }
 
+static char *const place_keys[] = {"places_4_3", "places_16_9"};
+
+// "8:1:92,0 5:2:640,48", element, side and position
+void settings_put_osd_places(void) {
+    for (int mode = 0; mode < 2; mode++) {
+        char text[OSD_GOGGLE_NUM * 20] = "";
+        int len = 0;
+        for (int i = 0; i < OSD_GOGGLE_NUM; i++) {
+            const osd_place_t *p = &g_setting.osd.place[mode][i];
+            if (p->align != OSD_ALIGN_ROW)
+                len += snprintf(text + len, sizeof(text) - len, "%s%d:%d:%d,%d", len ? " " : "", i, p->align, p->x, p->y);
+        }
+        ini_puts("osd", place_keys[mode], text, SETTING_INI);
+    }
+}
+
+static void load_osd_places(void) {
+    memset(g_setting.osd.place, 0, sizeof(g_setting.osd.place));
+    for (int mode = 0; mode < 2; mode++) {
+        char text[OSD_GOGGLE_NUM * 20];
+        int i, align, x, y, len;
+        ini_gets("osd", place_keys[mode], "", text, sizeof(text), SETTING_INI);
+        for (const char *t = text; sscanf(t, " %d:%d:%d,%d%n", &i, &align, &x, &y, &len) == 4; t += len)
+            if (i >= 0 && i < OSD_GOGGLE_NUM && align > OSD_ALIGN_ROW && align <= OSD_ALIGN_RIGHT)
+                g_setting.osd.place[mode][i] = (osd_place_t){align, x, y};
+    }
+}
+
 static void settings_load_osd_element(setting_osd_goggle_element_t *element, char *config_name, const setting_osd_goggle_element_t *defaults) {
     char buf[128];
 
@@ -422,6 +450,7 @@ void settings_load(void) {
     g_setting.osd.row.mode_4_3.y = ini_getl("osd", "element_row_pos_4_3_y", row->mode_4_3.y, SETTING_INI);
     g_setting.osd.row.mode_16_9.x = ini_getl("osd", "element_row_pos_16_9_x", row->mode_16_9.x, SETTING_INI);
     g_setting.osd.row.mode_16_9.y = ini_getl("osd", "element_row_pos_16_9_y", row->mode_16_9.y, SETTING_INI);
+    load_osd_places();
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_TOPFAN_SPEED], "topfan_speed", &g_setting_defaults.osd.element[OSD_GOGGLE_TOPFAN_SPEED]);
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_LATENCY_LOCK], "latency_lock", &g_setting_defaults.osd.element[OSD_GOGGLE_LATENCY_LOCK]);
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_VTX_TEMP], "vtx_temp", &g_setting_defaults.osd.element[OSD_GOGGLE_VTX_TEMP]);

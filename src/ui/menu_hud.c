@@ -15,26 +15,25 @@
 #define VIDEO     (0xFF000000 | DRAW_VIDEO)
 #define TEXT_SIZE 40
 #define CAPITAL   28 // height of a capital letter
-#define GAP       26 // between two items
 #define DOT       18
 #define BAR_W     7
 #define BAR_STEP  11
 #define SIGNAL    5 // bars
 #define METER     110
 #define OUTLINE   2
-#define MARGIN    8
 
 uint32_t menu_hud_mark(void) {
     return g_setting.osd.color ? osd_colors[g_setting.osd.color] : 0xFF2828; // white is too close to the text
 }
 
-hud_item_t *menu_hud_item(hud_t *hud, hud_kind_t kind, uint32_t color, const char *fmt, ...) {
+hud_item_t *menu_hud_item(hud_t *hud, int element, hud_kind_t kind, uint32_t color, const char *fmt, ...) {
     static hud_item_t dummy;
     hud_item_t *i = hud->count < HUD_ITEMS ? &hud->items[hud->count++] : &dummy;
     va_list args;
     va_start(args, fmt);
     vsnprintf(i->text, sizeof(i->text), fmt, args);
     va_end(args);
+    i->element = element;
     i->kind = kind;
     i->color = color;
     return i;
@@ -111,31 +110,25 @@ void menu_hud_outline(uint32_t *pixels, int w, int h) {
     }
 }
 
-hud_area_t menu_hud_draw(uint32_t *pixels, const hud_t *hud) {
-    float width = 0;
-    for (int i = 0; i < hud->count; i++)
-        width += (i ? GAP : 0) + item_width(&hud->items[i]);
-    if (!hud->count)
-        return (hud_area_t){0};
+int menu_hud_width(const hud_item_t *item, float scale) {
+    return (int)ceilf(item_width(item) * scale) + 2 * MENU_HUD_MARGIN;
+}
 
-    // no room on the right: move to the left, then get smaller
-    const float s = fminf(hud->scale, (MENU_HUD_W - 2 * MARGIN) / width);
-    const int start = LV_CLAMP(MARGIN, hud->x, MENU_HUD_W - MARGIN - (int)ceilf(width * s));
-    const int h = (int)lroundf(MENU_HUD_H * s);
-    const float base = roundf((h + CAPITAL * s) / 2);
+int menu_hud_height(float scale) {
+    return (int)lroundf(MENU_HUD_H * scale);
+}
+
+void menu_hud_draw(uint32_t *pixels, const hud_item_t *item, float scale) {
+    const int w = menu_hud_width(item, scale), h = menu_hud_height(scale);
+    const float base = roundf((h + CAPITAL * scale) / 2);
 
     draw_slot(0);
-    float x = start;
-    for (int i = 0; i < hud->count; i++) {
-        const hud_item_t *item = &hud->items[i];
-        draw_hud_item(item, x, base, s);
-        if (item->marked)
-            draw_box((int)x, lroundf(base + 4 * s), lroundf(item_width(item) * s), lroundf(4 * s), menu_hud_mark());
-        x += (item_width(&hud->items[i]) + GAP) * s;
-    }
-
-    const hud_area_t area = {start - MARGIN, LV_MIN(MENU_HUD_W - start, (int)ceilf(width * s) + MARGIN) + MARGIN, h};
-    draw_to(pixels, area.x, 0, area.w, h, 0);
-    menu_hud_outline(pixels, area.w, h);
-    return area;
+    draw_hud_item(item, MENU_HUD_MARGIN, base, scale);
+    if (item->marked)
+        draw_box(MENU_HUD_MARGIN, lroundf(base + 4 * scale), lroundf(item_width(item) * scale), lroundf(4 * scale), menu_hud_mark());
+    draw_to(pixels, 0, 0, w, h, 0);
+    menu_hud_outline(pixels, w, h);
+    for (int i = 0; i < w * h; i++)
+        if (pixels[i] == VIDEO)
+            pixels[i] = 0;
 }
