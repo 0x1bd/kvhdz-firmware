@@ -16,6 +16,7 @@ extern "C" {
 typedef struct {
     int element; // osd_goggle_element_e
     int x, y, w, h;
+    bool extra; // only shown for the menu, never pushes the others away. These come last
 } osd_box_t;
 
 void osd_place_all(osd_box_t *boxes, int count, float scale, int row_offset); // w and h are known

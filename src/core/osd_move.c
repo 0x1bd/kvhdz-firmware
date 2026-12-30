@@ -1,10 +1,13 @@
 #include "core/osd_move.h"
 
+#include <fcntl.h>
 #include <math.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "ui/menu_draw.h"
 #include "ui/menu_hud.h"
+#include "ui/page_common.h"
 
 #define W        1280
 #define H        720
@@ -72,9 +75,8 @@ static bool is_moving(int element) {
 }
 
 // Longer texts and a bigger size push the others away from their side
-static int make_room(osd_box_t *boxes, int n, const osd_box_t **placed) {
+static int make_room(osd_box_t *boxes, int n, const osd_box_t **placed, int done) {
     static const osd_align_t order[] = {OSD_ALIGN_MIDDLE, OSD_ALIGN_RIGHT, OSD_ALIGN_LEFT};
-    int done = 0;
     for (int k = 0; k < 3; k++) {
         const int side = order[k] == OSD_ALIGN_RIGHT ? -1 : 1;
         bool used[OSD_GOGGLE_NUM] = {false};
@@ -89,7 +91,7 @@ static int make_room(osd_box_t *boxes, int n, const osd_box_t **placed) {
                 break;
             used[next] = true;
             osd_box_t *b = &boxes[next];
-            for (int tries = 0; tries < n && (p = hit(b, placed, done, gap / 3)); tries++)
+            for (int tries = 0; tries < OSD_GOGGLE_NUM && (p = hit(b, placed, done, gap / 3)); tries++)
                 b->x = side > 0 ? p->x + p->w + gap : p->x - gap - b->w;
             b->x = LV_CLAMP(MARGIN, b->x, W - MARGIN - b->w);
             placed[done++] = b;
@@ -100,15 +102,17 @@ static int make_room(osd_box_t *boxes, int n, const osd_box_t **placed) {
 
 void osd_place_all(osd_box_t *boxes, int n, float scale, int row_offset) {
     const osd_box_t *placed[OSD_GOGGLE_NUM], *p;
-    int done = 0, width = 0;
+    int done = 0, width = 0, normal = 0;
     gap = lroundf(GAP * scale);
     offset = row_offset;
+    while (normal < n && !boxes[normal].extra)
+        normal++;
 
     for (int i = 0; i < n; i++) {
         osd_box_t *b = &boxes[i];
         const osd_place_t *at = &places()[b->element];
         if (at->align == OSD_ALIGN_ROW) {
-            width += b->w + gap;
+            width += b->extra ? 0 : b->w + gap;
             continue;
         }
         const int left = at->align == OSD_ALIGN_LEFT ? 0 : at->align == OSD_ALIGN_MIDDLE ? b->w / 2
@@ -116,7 +120,7 @@ void osd_place_all(osd_box_t *boxes, int n, float scale, int row_offset) {
         b->x = LV_CLAMP(MARGIN, at->x - left, W - MARGIN - b->w);
         b->y = LV_CLAMP(0, at->y, H - b->h);
     }
-    done = make_room(boxes, n, placed);
+    done = make_room(boxes, normal, placed, 0);
 
     // one row, and more below or above if it is full
     const int start = LV_CLAMP(MARGIN, row()->x + offset, LV_MAX(MARGIN, W - MARGIN - width + gap));
@@ -124,6 +128,8 @@ void osd_place_all(osd_box_t *boxes, int n, float scale, int row_offset) {
     int x = start, y = row()->y + offset;
     for (int i = 0; i < n; i++) {
         osd_box_t *b = &boxes[i];
+        if (i == normal)
+            done = make_room(b, n - i, placed, done);
         if (places()[b->element].align != OSD_ALIGN_ROW)
             continue;
         y = LV_CLAMP(0, y, H - b->h);
@@ -157,6 +163,11 @@ static void save(void) {
     settings_put_osd_places();
     settings_put_osd_element_pos_x(&g_setting.osd.row, "row");
     settings_put_osd_element_pos_y(&g_setting.osd.row, "row");
+    const int file = open(SETTING_INI, O_RDONLY); // the power can be cut right after it
+    if (file >= 0) {
+        fsync(file);
+        close(file);
+    }
 }
 
 void osd_move_reset(void) {
@@ -346,20 +357,23 @@ void osd_move_key(menu_key_t key) {
             row_before = *row();
             keep_shown();
             step = SIDEWAYS;
-        } else if (step == SIDEWAYS) {
-            step = UPRIGHT;
         } else {
             save();
-            step = CHOOSE;
+            step = step == SIDEWAYS ? UPRIGHT : CHOOSE;
         }
         break;
     case MENU_KEY_HOLD:
+        if (step != CHOOSE)
+            save();
+        on = false;
+        break;
     case MENU_KEY_BACK:
         if (step == CHOOSE) {
             on = false;
         } else {
             memcpy(places(), before, sizeof(before));
             *row() = row_before;
+            save();
             step = CHOOSE;
         }
         break;

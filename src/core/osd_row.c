@@ -49,7 +49,7 @@ typedef struct {
 static part_t parts[OSD_GOGGLE_NUM];
 static osd_box_t boxes[OSD_GOGGLE_NUM];
 static int box_count;
-static bool idle[OSD_GOGGLE_NUM]; // only shown to be moved
+static bool extra[OSD_GOGGLE_NUM]; // only shown for the menu
 
 void osd_row_create(lv_obj_t *parent, bool fhd) {
     osd_move_create_lines(parent, fhd);
@@ -70,7 +70,7 @@ int osd_row_count(int y, int h) {
 // What has nothing to show is still visible while it is selected in the menu, or while something is moved.
 static bool wanted(osd_goggle_element_e element, bool has_value) {
     const bool *show = &g_setting.osd.element[element].show;
-    idle[element] = !has_value;
+    extra[element] = menu_is_live() && !(*show && has_value);
     return (*show && (has_value || osd_move_is_on())) || menu_is_at(show);
 }
 
@@ -111,7 +111,10 @@ static uint32_t signal_color(int percent) {
     return g_setting.osd.signal_colors ? colors[weak] : normal();
 }
 
-static void add_battery(hud_t *hud, bool visible, bool warn) {
+static void add_battery(hud_t *hud, bool visible) {
+    const bool silenced = battery_is_low() && battery_is_silenced();
+    const bool low = battery_is_low() && g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
+    const bool warn = silenced || (low && g_setting.osd.element[OSD_GOGGLE_BATTERY_LOW].show);
     const bool per_cell = g_setting.power.osd_display_mode == SETTING_POWER_OSD_DISPLAY_MODE_CELL;
     const int mv = battery_get_millivolts(per_cell);
     char volt[16];
@@ -120,7 +123,7 @@ static void add_battery(hud_t *hud, bool visible, bool warn) {
     else
         snprintf(volt, sizeof(volt), "%d.%dV", mv / 1000, mv % 1000 / 100);
 
-    if (warn)
+    if (wanted(OSD_GOGGLE_BATTERY_LOW, low) || silenced)
         add(hud, OSD_GOGGLE_BATTERY_LOW, HUD_TEXT, ALERT, "Low battery %s", volt)->changing = true;
     // the warning takes its place in the row
     const bool replaced = warn && !osd_move_is_on() && !osd_is_moved(OSD_GOGGLE_BATTERY_LOW);
@@ -173,6 +176,7 @@ static void add_reception(hud_t *hud, bool hdzero, bool analog) {
             level[bars++] = rx_status[i / 2].rx_valid ? RSSI2Ant(rx_status[i / 2].rx_rssi[!(i % 2)]) - 1 : 0;
     }
     if (bars) {
+        extra[OSD_GOGGLE_ANT0] = menu_is_live() && !(any && hdzero);
         hud_item_t *item = add(hud, OSD_GOGGLE_ANT0, HUD_ANTENNAS, normal(), "%s", "");
         item->color = any ? normal() : HIDDEN;
         item->bars = bars;
@@ -200,13 +204,13 @@ static void add_clock(hud_t *hud) {
         add(hud, OSD_GOGGLE_CLOCK_DATE, HUD_TEXT, normal(), "%s", date);
 }
 
-static void idle_to_end(hud_t *hud) {
+static void extra_to_end(hud_t *hud) {
     static hud_t from;
     from = *hud;
     hud->count = 0;
     for (int last = 0; last < 2; last++)
         for (int i = 0; i < from.count; i++)
-            if (idle[from.items[i].element] == last)
+            if (extra[from.items[i].element] == last)
                 hud->items[hud->count++] = from.items[i];
 }
 
@@ -230,8 +234,7 @@ static void collect(hud_t *hud) {
     if (visible && g_setting.osd.name[0])
         menu_hud_item(hud, OSD_GOGGLE_NAME, HUD_TEXT, normal(), "%s", g_setting.osd.name)->marked = osd_move_is_at(OSD_GOGGLE_NAME);
 
-    const bool low = battery_is_low() && g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
-    add_battery(hud, visible, wanted(OSD_GOGGLE_BATTERY_LOW, low) || (battery_is_low() && battery_is_silenced()));
+    add_battery(hud, visible);
     if (visible) {
         add_reception(hud, hdzero, analog);
         if (wanted(OSD_GOGGLE_LATENCY_LOCK, g_latency_locked))
@@ -250,8 +253,8 @@ static void collect(hud_t *hud) {
     }
     if (wanted(OSD_GOGGLE_VRX_TEMP, g_temperature.is_overheat))
         add(hud, OSD_GOGGLE_VRX_TEMP, HUD_TEXT, ALERT, "Goggles too hot");
-    if (osd_move_is_on())
-        idle_to_end(hud); // no gaps when they are gone
+    if (menu_is_live())
+        extra_to_end(hud); // no gaps when they are gone
 }
 
 // 1.5 times, without half transparent pixels: they can't be mixed with the video
@@ -328,7 +331,7 @@ void osd_row_update(bool fhd) {
     for (int i = 0; i < hud.count; i++) {
         part_t *p = &parts[hud.items[i].element];
         update_part(p, &hud.items[i], hud.scale, fhd);
-        boxes[i] = (osd_box_t){hud.items[i].element, 0, 0, menu_hud_width(&p->item, p->scale) - 2 * MENU_HUD_MARGIN, menu_hud_height(p->scale)};
+        boxes[i] = (osd_box_t){hud.items[i].element, 0, 0, menu_hud_width(&p->item, p->scale) - 2 * MENU_HUD_MARGIN, menu_hud_height(p->scale), menu_is_live() && extra[hud.items[i].element]};
     }
     box_count = hud.count;
     osd_place_all(boxes, box_count, hud.scale, fhd ? pad * 2 / 3 : pad);
