@@ -28,6 +28,7 @@
 #include "osd.h"
 
 #include "core/app_state.h"
+#include "core/battery.h"
 #include "core/dvr.h"
 #include "core/fan_control.h"
 #include "core/elrs.h"
@@ -43,6 +44,7 @@
 #include "driver/rtc6715.h"
 #include "driver/screen.h"
 #include "driver/uart.h"
+#include "lang/language.h"
 #include "ui/menu_view.h"
 #include "ui/page_common.h"
 #include "ui/ui_porting.h"
@@ -269,6 +271,14 @@ void (*roller_callback)(uint8_t key) = &tune_channel;
 static void roller_up(void);
 static void roller_down(void);
 
+// Like an alarm clock, the first press only stops the beeping
+static bool silence_battery(void) {
+    if (!battery_silence())
+        return false;
+    osd_message(false, "%s", _lang("Beep off"));
+    return true;
+}
+
 static void btn_press(void) // long press left key
 {
     LOGI("btn_press (%d)", g_app_state);
@@ -319,7 +329,7 @@ static void btn_click(void) // short press enter key
         pthread_mutex_lock(&lvgl_mutex);
         if (tune_state == 2) {
             tune_channel_confirm();
-        } else {
+        } else if (!silence_battery()) {
             (*btn_click_callback)();
         }
         pthread_mutex_unlock(&lvgl_mutex);
@@ -386,7 +396,8 @@ void rbtn_click(right_button_t click_type) {
             break;
         case APP_STATE_VIDEO:
             if (click_type == RIGHT_CLICK) {
-                (*rbtn_click_callback)();
+                if (!silence_battery())
+                    (*rbtn_click_callback)();
             } else if (click_type == RIGHT_LONG_PRESS) {
                 (*rbtn_press_callback)();
             } else if (click_type == RIGHT_DOUBLE_CLICK) {

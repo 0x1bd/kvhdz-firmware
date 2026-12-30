@@ -201,7 +201,7 @@ static void collect(hud_t *hud) {
         menu_hud_item(hud, HUD_TEXT, normal(), "%s", g_setting.osd.name);
 
     const bool low = battery_is_low() && g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_BEEP;
-    add_battery(hud, visible, wanted(OSD_GOGGLE_BATTERY_LOW, low));
+    add_battery(hud, visible, wanted(OSD_GOGGLE_BATTERY_LOW, low) || (battery_is_low() && battery_is_silenced()));
     if (visible) {
         add_recording(hud);
         add_reception(hud, hdzero, analog);

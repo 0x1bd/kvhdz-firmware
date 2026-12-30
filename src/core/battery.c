@@ -22,6 +22,7 @@ sys_battery_t g_battery;
 #define MAX_FAILED_READS 10
 
 static bool cells_known;
+static bool silenced;
 
 // The two bytes are read separately, a single value can be far off
 static int read_stable_voltage() {
@@ -143,12 +144,30 @@ void battery_get_voltage_str(char *buf) {
     }
 }
 
+static bool beeps() {
+    return g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_VISUAL && !silenced;
+}
+
+bool battery_silence() {
+    if (!battery_is_low() || !beeps())
+        return false;
+    silenced = true;
+    return true;
+}
+
+bool battery_is_silenced() {
+    return silenced;
+}
+
 void battery_beep() {
     static uint32_t last_beep = 0;
     static battery_level_t last_level = BATTERY_LEVEL_OK;
     const battery_level_t level = g_battery.level;
 
-    if (g_setting.power.warning_type != SETTING_POWER_WARNING_TYPE_VISUAL) {
+    if (level < BATTERY_LEVEL_SOON)
+        silenced = false;
+
+    if (beeps()) {
         if (level == BATTERY_LEVEL_LOW) {
             if (lv_tick_elaps(last_beep) >= 500) {
                 last_beep = lv_tick_get();

@@ -29,6 +29,8 @@ extern sys_battery_t g_battery;
 void battery_init();
 void battery_update();
 void battery_beep();
+bool battery_silence(); // false if it isn't beeping
+bool battery_is_silenced();
 
 bool battery_is_low();
 int battery_get_millivolts(bool per_cell);
