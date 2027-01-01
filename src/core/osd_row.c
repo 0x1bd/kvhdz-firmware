@@ -150,6 +150,11 @@ static void add_recording(hud_t *hud) {
         add(hud, OSD_GOGGLE_SD_REC, HUD_RECORDING, normal(), "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)->changing = true;
 }
 
+static void add_time_left(hud_t *hud) {
+    if (wanted(OSD_GOGGLE_TIME_LEFT, g_sdcard_enable))
+        add(hud, OSD_GOGGLE_TIME_LEFT, HUD_TEXT, normal(), "SD %d min", g_sdcard_enable ? dvr_minutes_left() : 0)->changing = true;
+}
+
 static void add_reception(hud_t *hud, bool hdzero, bool analog) {
     const bool at_colors = menu_is_at(&g_setting.osd.signal_colors);
     const bool at_signal = at_colors || menu_is_at(&g_setting.osd.signal_bar);
@@ -250,6 +255,7 @@ static void collect(hud_t *hud) {
 #endif
         }
         add_recording(hud);
+        add_time_left(hud);
     }
     if (wanted(OSD_GOGGLE_VRX_TEMP, g_temperature.is_overheat))
         add(hud, OSD_GOGGLE_VRX_TEMP, HUD_TEXT, ALERT, "Goggles too hot");

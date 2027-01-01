@@ -274,6 +274,7 @@ static const menu_item_t info[] = {
     {SHOWN("Channel", CHANNEL, "channel")},
     {SHOWN("Voltage", BATTERY_VOLTAGE, "battery_voltage")},
     {SHOWN("Recording", SD_REC, "sd_rec")},
+    {SHOWN("Time left", TIME_LEFT, "time_left")},
     {SHOWN("Signal", VLQ, "vlq")},
     {SHOWN("Antennas", ANT0, "ant0"), .get = get_antennas, .set = set_antennas, .saved = save_antennas},
     {SHOWN("VTX temp", VTX_TEMP, "vtx_temp")},

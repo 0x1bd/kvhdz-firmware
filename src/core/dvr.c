@@ -274,22 +274,19 @@ void dvr_star() {
     pthread_mutex_unlock(&dvr_mutex);
 }
 
+static int video_kbps() {
+    const int scale = g_setting.record.bitrate_scale;
+    const bool fast = CAM_MODE == VR_1080P30 || CAM_MODE == VR_1080P24 || CAM_MODE == VR_540P90 || CAM_MODE == VR_540P90_CROP;
+    const bool high = g_source_info.source == SOURCE_HDMI_IN || (g_source_info.source == SOURCE_HDZERO && fast);
+    return (high ? 34000 : 24000) >> (scale == 1 || scale == 2 ? scale : 0);
+}
+
+int dvr_minutes_left() {
+    const int64_t room = sdcard_free_size() - REC_diskFULL;
+    return room > 0 ? room * 8192 / 60 / video_kbps() : 0;
+}
+
 static void dvr_update_record_conf() {
-    int bitrate_scale;
-    switch (g_setting.record.bitrate_scale) {
-    case SETTING_RECORD_BITRATE_SCALE_NORMAL:
-        bitrate_scale = 1;
-        break;
-    case SETTING_RECORD_BITRATE_SCALE_HALF:
-        bitrate_scale = 2;
-        break;
-    case SETTING_RECORD_BITRATE_SCALE_QUARTER:
-        bitrate_scale = 4;
-        break;
-    default:
-        bitrate_scale = 1;
-        break;
-    }
     if (g_setting.record.format_ts)
         ini_puts("record", "type", "ts", REC_CONF);
     else
@@ -307,26 +304,21 @@ static void dvr_update_record_conf() {
 
         if (CAM_MODE == VR_1080P30) { // 1080p30
             ini_putl("venc", "fps", 60, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
         } else if (CAM_MODE == VR_1080P24) { // 1080p24
             ini_putl("venc", "fps", 50, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
         } else if (CAM_MODE == VR_540P90 || CAM_MODE == VR_540P90_CROP) { // 90fps
             ini_putl("venc", "fps", 90, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
         } else {
             ini_putl("venc", "fps", 60, REC_CONF);
-            ini_putl("venc", "kbps", 24000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 1, REC_CONF);
         }
     } else if (g_source_info.source == SOURCE_AV_IN || g_source_info.source == SOURCE_AV_MODULE) { // Analog
         ini_putl("venc", "width", 1280, REC_CONF);
         ini_putl("venc", "height", 720, REC_CONF);
 
-        ini_putl("venc", "kbps", 24000 / bitrate_scale, REC_CONF);
         ini_putl("venc", "h265", 1, REC_CONF);
         if (g_hw_stat.av_pal[g_hw_stat.is_av_in])
             ini_putl("venc", "fps", 50, REC_CONF);
@@ -339,54 +331,48 @@ static void dvr_update_record_conf() {
             ini_putl("venc", "width", 1920, REC_CONF);
             ini_putl("venc", "height", 1080, REC_CONF);
             ini_putl("venc", "fps", 60, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
             break;
         case HDMIIN_VTMG_1080P50:
             ini_putl("venc", "width", 1920, REC_CONF);
             ini_putl("venc", "height", 1080, REC_CONF);
             ini_putl("venc", "fps", 50, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
             break;
         case HDMIIN_VTMG_1080Pother:
             ini_putl("venc", "width", 1920, REC_CONF);
             ini_putl("venc", "height", 1080, REC_CONF);
             ini_putl("venc", "fps", 50, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
             break;
         case HDMIIN_VTMG_720P50:
             ini_putl("venc", "width", 1280, REC_CONF);
             ini_putl("venc", "height", 720, REC_CONF);
             ini_putl("venc", "fps", 50, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
             break;
         case HDMIIN_VTMG_720P60:
             ini_putl("venc", "width", 1280, REC_CONF);
             ini_putl("venc", "height", 720, REC_CONF);
             ini_putl("venc", "fps", 60, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
             break;
         case HDMIIN_VTMG_720P100:
             ini_putl("venc", "width", 1280, REC_CONF);
             ini_putl("venc", "height", 720, REC_CONF);
             ini_putl("venc", "fps", 90, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
             break;
         default:
             ini_putl("venc", "width", 1280, REC_CONF);
             ini_putl("venc", "height", 720, REC_CONF);
             ini_putl("venc", "fps", 60, REC_CONF);
-            ini_putl("venc", "kbps", 34000 / bitrate_scale, REC_CONF);
             ini_putl("venc", "h265", 0, REC_CONF);
             break;
         }
     }
 
+    ini_putl("venc", "kbps", video_kbps(), REC_CONF);
     ini_putl("record", "audio", g_setting.record.audio, REC_CONF);
     dvr_select_audio_source(g_setting.record.audio_source);
     ini_putl("record", "naming", g_setting.record.naming, REC_CONF);

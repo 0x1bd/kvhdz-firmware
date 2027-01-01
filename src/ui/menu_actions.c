@@ -217,10 +217,12 @@ void save_antennas(void) {
 }
 
 void reset_row(void) {
-    static char *const keys[OSD_GOGGLE_NAME] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
-                                               "clock_date", "clock_time", "channel", "sd_rec", "vlq", "ant0", "ant1", "ant2", "ant3",
-                                               "goggle_temp_top", "goggle_temp_left", "goggle_temp_right"};
-    for (int i = 0; i < OSD_GOGGLE_NAME; i++) {
+    static char *const keys[OSD_GOGGLE_NUM] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
+                                              "clock_date", "clock_time", "channel", "sd_rec", "vlq", "ant0", "ant1", "ant2", "ant3",
+                                              "goggle_temp_top", "goggle_temp_left", "goggle_temp_right", [OSD_GOGGLE_TIME_LEFT] = "time_left"};
+    for (int i = 0; i < OSD_GOGGLE_NUM; i++) {
+        if (!keys[i])
+            continue;
         g_setting.osd.element[i].show = g_setting_defaults.osd.element[i].show;
         settings_put_osd_element_shown(g_setting.osd.element[i].show, keys[i]);
     }

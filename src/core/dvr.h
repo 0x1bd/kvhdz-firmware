@@ -28,6 +28,7 @@ void dvr_toggle();
 void dvr_stop();
 void dvr_star();
 bool dvr_has_room();
+int dvr_minutes_left();
 
 #ifdef __cplusplus
 }
