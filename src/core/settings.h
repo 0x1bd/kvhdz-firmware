@@ -278,6 +278,7 @@ typedef struct {
     bool hold_goes_back; // holding the dial, instead of flying
     uint8_t color;       // of menu_colors
     uint8_t opening;     // the animation before the video
+    bool slow;           // 60 Hz instead of 90, for TVs on hdmi out
 } setting_menu_t;
 
 typedef enum {

@@ -610,7 +610,7 @@ void splash_stop(void) {
 
 void Display_UI_init() {
     // the start screen has already switched the display on
-    const bool is_on = splash_was_on;
+    const bool is_on = splash_was_on && !g_setting.menu.slow;
     splash_was_on = false;
 
     g_hw_stat.source_mode = SOURCE_MODE_UI;
@@ -626,8 +626,8 @@ void Display_UI_init() {
     I2C_Write(ADDR_FPGA, 0x84, 0x11);
 
     if (!is_on)
-        system_exec("dispw -s vdpo 720p90");
-    g_hw_stat.vdpo_tmg = VDPO_TMG_720P90;
+        system_exec(g_setting.menu.slow ? "dispw -s vdpo 720p60" : "dispw -s vdpo 720p90");
+    g_hw_stat.vdpo_tmg = g_setting.menu.slow ? VDPO_TMG_720P60 : VDPO_TMG_720P90;
     Display_VO_SWITCH(0);
 
     pclk_phase_set(VIDEO_SOURCE_MENU_UI);

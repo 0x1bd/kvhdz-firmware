@@ -68,9 +68,11 @@ static bool has_filters(void) { return is_analog(); }
 #endif
 #ifdef HDZBOXPRO
 static bool has_side_fans(void) { return false; }
+static bool has_menu_rate(void) { return true; }
 static bool has_module_power(void) { return false; }
 #else
 static bool has_side_fans(void) { return fan_is_manual(); }
+static bool has_menu_rate(void) { return false; }
 static bool has_module_power(void) { return getHwRevision() >= HW_REV_2; }
 #endif
 #ifdef HDZGOGGLE2
@@ -125,6 +127,11 @@ static void save_head_tracker(void) {
         ht_enable();
     else
         ht_disable();
+}
+
+static void save_menu_rate(void) {
+    if (g_hw_stat.source_mode == SOURCE_MODE_UI && g_hw_stat.vdpo_tmg != (g_setting.menu.slow ? VDPO_TMG_720P60 : VDPO_TMG_720P90))
+        Display_UI();
 }
 
 static void save_elrs(void) {
@@ -260,6 +267,7 @@ static const menu_item_t customization[] = {
 static const menu_item_t goggles[] = {
     {NUMBER("Screen", image.oled, "image", "oled", MIN_SCREEN_BRIGHTNESS, MAX_SCREEN_BRIGHTNESS, 1), .changed = apply_screen},
     {CHOICE("Screen off", image.auto_off, "image", "auto_off", "1 min", "3 min", "5 min", "7 min", "Never")},
+    {CHOICE("Menu rate", menu.slow, "menu", "slow", "90 Hz", "60 Hz"), .shown = has_menu_rate, .saved = save_menu_rate},
     {SWITCH("Automatic fan", fans.auto_mode, "fans", "auto")},
     {NUMBER("Fan", fans.top_speed, "fans", "top_speed", MIN_FAN_TOP, MAX_FAN_TOP, 1), .shown = fan_is_manual, .changed = apply_fan},
     {NUMBER("Side fans", fans.left_speed, "fans", "left_speed", MIN_FAN_SIDE, MAX_FAN_SIDE, 1), .shown = has_side_fans, .changed = apply_side_fans, .saved = save_side_fans},
