@@ -36,9 +36,9 @@ static pthread_mutex_t dvr_mutex;
 
 static void make_room() {
     static uint32_t last_try = 0;
+    sdcard_update_free_size();
     if (!g_setting.record.replace_oldest)
         return;
-    sdcard_update_free_size();
     if (sdcard_free_size() >= ROOM_LOW || (last_try && time_ms() - last_try < 2000))
         return;
     last_try = time_ms();

@@ -13,6 +13,7 @@
 #include <log/log.h>
 
 #include "util/filesystem.h"
+#include "util/sdcard.h"
 
 media_db_t media_db;
 static bool none_found = false;
@@ -244,6 +245,7 @@ static bool delete_with_extras(const char *filename) {
 
 bool video_file_delete(int seq) {
     const bool ok = is_listed_card() && delete_with_extras(video_file_get(seq)->filename);
+    sdcard_update_free_size();
     walk_sdcard();
     return ok;
 }
@@ -263,6 +265,7 @@ bool video_files_delete(const bool *wanted) {
         delete_percent = (i + 1) * 100 / media_db.count;
     }
     sync();
+    sdcard_update_free_size();
     return ok;
 }
 
@@ -334,6 +337,7 @@ video_cut_t video_file_cut(const char *path, uint32_t start, uint32_t end, uint3
     if (!ok || !is_listed_card())
         return VIDEO_CUT_FAILED;
     copy_file(jpg[0], jpg[1]);
+    sdcard_update_free_size();
     return VIDEO_CUT_OK;
 }
 
