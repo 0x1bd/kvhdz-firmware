@@ -203,6 +203,18 @@ void text_alarm_angle(char *buf, int len, int value) {
 
 #define ANTENNA(i) g_setting.osd.element[OSD_GOGGLE_ANT0 + (i)].show
 
+int get_record_osd(void) { return g_setting.record.osd + 2 * g_setting.record.osd_file; }
+
+void set_record_osd(int choice) {
+    g_setting.record.osd = choice & 1;
+    g_setting.record.osd_file = choice & 2;
+}
+
+void save_record_osd(void) {
+    settings_put_bool("record", "osd", g_setting.record.osd);
+    settings_put_bool("record", "osd_file", g_setting.record.osd_file);
+}
+
 int get_antennas(void) { return ANTENNA(0) || ANTENNA(1) || ANTENNA(2) || ANTENNA(3); }
 
 void set_antennas(int on) {

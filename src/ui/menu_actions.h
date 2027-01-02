@@ -31,6 +31,9 @@ void save_buttons(void);
 void calibrate_head_tracker(void);
 menu_text_t text_head_tracker, text_position, text_alarm_angle;
 
+int get_record_osd(void);
+void set_record_osd(int);
+void save_record_osd(void);
 int get_antennas(void);
 void set_antennas(int);
 void save_antennas(void);

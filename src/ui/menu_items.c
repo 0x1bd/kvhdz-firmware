@@ -216,8 +216,7 @@ static const menu_item_t picture[] = {
 
 static const menu_item_t recording[] = {
     {CHOICE("Start", record.mode_manual, "record", "mode_manual", "Automatic", "Manual")},
-    {SWITCH("With OSD", record.osd, "record", "osd")},
-    {SWITCH("Separate OSD", record.osd_file, "record", "osd_file")},
+    {.name = "OSD", .type = MENU_CHOICE, .options = (const char *const[]){"Off", "In video", "Separate", "Both", NULL}, .get = get_record_osd, .set = set_record_osd, .saved = save_record_osd},
     {SWITCH("Sound", record.audio, "record", "audio")},
     {CHOICE("Sound from", record.audio_source, "record", "audio_source", "Mic", "Line in", "AV in"), .shown = has_sound},
     {CHOICE("Quality", record.bitrate_scale, "record", "bitrate_scale", "Normal", "1/2", "1/4")},
