@@ -79,6 +79,7 @@ void dvr_update_status() {
         }
         if (!recorder_is_running()) {
             LOGE("the recorder has stopped, starting it again");
+            unlink(NOW_RECORDING_FILE); // or the next recording would change the files of this one
             ret = -1;
             system_exec(REC_PROCESS " > /dev/null 2>&1 &");
             sleep(1);

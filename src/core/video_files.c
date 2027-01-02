@@ -197,9 +197,12 @@ bool video_file_mark(int seq) {
         LOGE("can't rename %s", from);
         return false;
     }
-    snprintf(from, sizeof(from), "%s%s." REC_packJPG, MEDIA_FILES_DIR, pnode->label);
-    snprintf(to, sizeof(to), "%s%s." REC_packJPG, MEDIA_FILES_DIR, label);
-    rename(from, to);
+    const char *const extras[] = {REC_packJPG, REC_packOSD, REC_packSRT};
+    for (int i = 0; i < 3; i++) {
+        snprintf(from, sizeof(from), "%s%s.%s", MEDIA_FILES_DIR, pnode->label, extras[i]);
+        snprintf(to, sizeof(to), "%s%s.%s", MEDIA_FILES_DIR, label, extras[i]);
+        rename(from, to);
+    }
     snprintf(from, sizeof(from), "%s%s" REC_starSUFFIX, MEDIA_FILES_DIR, pnode->filename);
     snprintf(to, sizeof(to), "%s%s.%s" REC_starSUFFIX, MEDIA_FILES_DIR, label, pnode->ext);
     rename(from, to);

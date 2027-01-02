@@ -19,6 +19,7 @@
 #include "core/input_device.h"
 #include "core/msp_displayport.h"
 #include "core/osd.h"
+#include "core/osd_file.h"
 #include "core/sdcard_tools.h"
 #include "core/settings.h"
 #include "driver/dm5680.h"
@@ -287,6 +288,7 @@ static void threads_instance(threads_obj_t *obj) {
     obj->instance[count++] = thread_osd;
     obj->instance[count++] = thread_rtc6715_rssi;
     obj->instance[count++] = thread_external_analog_module_power;
+    obj->instance[count++] = thread_osd_file;
     obj->count = count;
 }
 

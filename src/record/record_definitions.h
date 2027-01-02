@@ -80,6 +80,8 @@ extern "C" {
 #define REC_packMP4         "mp4"
 #define REC_packTS          "ts"
 #define REC_packJPG         "jpg"
+#define REC_packOSD         "osd"
+#define REC_packSRT         "srt"
 #define REC_packBMP         "bmp"
 #define REC_packPGN         "png"
 #define REC_packTYPE        REC_packTS

@@ -18,6 +18,7 @@ the Goggle 1 files have never been tested on real goggles. There is no menu for 
 - Small, transparent OSD that you can move and change while you see the video
 - Channel picker while flying: select the band, then the channel
 - Video player with previews. You can cut and mark recordings, and delete several at once
+- HDZero recordings without the OSD, with separate `.osd` and `.srt` files to add it later
 - Your name in the OSD, your own menu and OSD colors, and three opening animations
 - Can replace the oldest videos when the SD card is full
 - ELRS backpack: bind it, start its Wi-Fi or send the channel to your VTX (not on the normal BoxPro)
@@ -71,6 +72,7 @@ It only installs its own updates, so go back to Ripples 1.2.3 first. This resets
 You can change what the buttons do in `Goggles` > `Buttons`.
 
 - **OSD:** `OSD` > `Goggle OSD`. Warnings still show when it's hidden.
+- **Add the OSD later (HDZero only):** In `Recording`, turn `With OSD` off and `Separate OSD` on, and set `File type` to `MP4`. Then open the video in the [Walksnail OSD tool](https://github.com/avsaase/walksnail-osd-tool). For an action cam video, turn on `Chroma key` there and put the result over your video in a video editor.
 - **Picture:** `Picture` > `Adjust live`
 - **Customization:** `Goggles` > `Customization`. Your name in the OSD, the colors and the opening animation.
 - **No scan at every start:** Set `System` > `At start` to `Menu` or `Live video`.

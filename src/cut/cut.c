@@ -11,6 +11,8 @@
 
 #define MAX_STREAMS 8
 #define LOOK_BACK   3000 // ms, there is a full picture every second
+#define OSD_HEADER  40
+#define OSD_FRAME   2124
 
 static AVFormatContext *in, *out;
 static int video = -1, streams[MAX_STREAMS];
@@ -129,6 +131,89 @@ static int copy(AVPacket *p, int64_t from, int64_t first, int64_t end) {
     return count ? 0 : fail("nothing there", AVERROR_EOF);
 }
 
+static FILE *open_extra(const char *video_name, const char *ext, const char *mode) {
+    char path[512];
+    const char *dot = strrchr(video_name, '.');
+    if (!dot)
+        return NULL;
+    snprintf(path, sizeof(path), "%.*s.%s", (int)(dot - video_name), video_name, ext);
+    return fopen(path, mode);
+}
+
+static bool write_osd(FILE *to, uint8_t *frame, int64_t ms) {
+    const uint32_t time = ms;
+    memcpy(frame, &time, sizeof(time));
+    return fwrite(frame, OSD_FRAME, 1, to) == 1;
+}
+
+// See core/osd_file.c
+static bool cut_osd(FILE *from, FILE *to, int64_t start, int64_t end) {
+    uint8_t header[OSD_HEADER], frame[OSD_FRAME], last[OSD_FRAME];
+    bool has_last = false, started = false, ok;
+    int64_t last_time = start;
+
+    ok = fread(header, sizeof(header), 1, from) == 1 && fwrite(header, sizeof(header), 1, to) == 1;
+    while (ok && fread(frame, sizeof(frame), 1, from) == 1) {
+        uint32_t time;
+        memcpy(&time, frame, sizeof(time));
+        if (time >= end)
+            break;
+        if (time > start) {
+            if (!started && has_last)
+                ok = write_osd(to, last, 0);
+            started = true;
+            ok = ok && write_osd(to, frame, time - start);
+            last_time = time;
+        }
+        memcpy(last, frame, sizeof(last));
+        has_last = true;
+    }
+    if (!ok || !has_last)
+        return false;
+    if (!started)
+        ok = write_osd(to, last, 0);
+    return ok && (end <= last_time + 1 || write_osd(to, last, end - start));
+}
+
+static void write_srt_time(FILE *to, int64_t ms, const char *after) {
+    fprintf(to, "%02d:%02d:%02d,%03d%s", (int)(ms / 3600000), (int)(ms / 60000 % 60), (int)(ms / 1000 % 60), (int)(ms % 1000), after);
+}
+
+static bool cut_srt(FILE *from, FILE *to, int64_t start, int64_t end) {
+    char line[256];
+    int t[8], count = 0;
+    while (fgets(line, sizeof(line), from)) {
+        if (sscanf(line, "%d:%d:%d,%d --> %d:%d:%d,%d", &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6], &t[7]) != 8)
+            continue;
+        const int64_t a = ((t[0] * 60 + t[1]) * 60 + t[2]) * 1000LL + t[3], b = ((t[4] * 60 + t[5]) * 60 + t[6]) * 1000LL + t[7];
+        if (b <= start || a >= end || !fgets(line, sizeof(line), from))
+            continue;
+        fprintf(to, "%d\n", ++count);
+        write_srt_time(to, a > start ? a - start : 0, " --> ");
+        write_srt_time(to, (b < end ? b : end) - start, "\n");
+        fprintf(to, "%s\n", line);
+    }
+    return count && !ferror(to);
+}
+
+static void cut_extra(const char *from, const char *to, const char *ext, bool (*copy_part)(FILE *, FILE *, int64_t, int64_t), int64_t start, int64_t end) {
+    FILE *a = open_extra(from, ext, "rb");
+    if (!a)
+        return;
+    FILE *b = open_extra(to, ext, "wb");
+    bool ok = b && copy_part(a, b, start, end);
+    fclose(a);
+    if (b && fclose(b) != 0)
+        ok = false;
+    if (b && !ok) {
+        char path[512];
+        snprintf(path, sizeof(path), "%.*s.%s", (int)(strrchr(to, '.') - to), to, ext);
+        unlink(path);
+    }
+}
+
+static int64_t real_start; // of the cut, it begins with a full picture
+
 static int cut(const char *from, const char *to, const char *format, int64_t start, int64_t end) {
     int err;
     if (open_files(from, to, format) < 0)
@@ -150,7 +235,8 @@ static int cut(const char *from, const char *to, const char *format, int64_t sta
         return fail("trailer", err);
     if ((err = avio_closep(&out->pb)) < 0)
         return fail("close", err);
-    printf("%lld\n", (long long)to_ms(key - first, in->streams[video]));
+    real_start = to_ms(key - first, in->streams[video]);
+    printf("%lld\n", (long long)real_start);
     return 0;
 }
 
@@ -175,6 +261,8 @@ int main(int argc, char *argv[]) {
         unlink(part);
         return 1;
     }
+    cut_extra(from, to, "osd", cut_osd, real_start, end);
+    cut_extra(from, to, "srt", cut_srt, real_start, end);
     sync();
     return 0;
 }
