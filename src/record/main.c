@@ -7,6 +7,8 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 
 #include "avshare.h"
 #include "confparser.h"
@@ -193,8 +195,14 @@ void record_saveStatus(RecordContext_t *recCtx, RecordStatus_e recStatus) {
     recCtx->statusSaved = recCtx->status;
 }
 
-// Stars go to this file, and their time counts from when it was written
-static void record_saveFileName(const char *sFile) {
+// Stars and the osd go to files with this name, their time counts from the first picture
+static void record_setStartTime(RecordContext_t *recCtx) {
+    const struct timespec times[2] = {recCtx->firstFrameAt, recCtx->firstFrameAt};
+    utimensat(AT_FDCWD, NOW_RECORDING_FILE, times, 0);
+}
+
+// The mutex has to be locked, the first picture can come before or after this
+static void record_saveFileName(RecordContext_t *recCtx, const char *sFile) {
     FILE *file = fopen(NOW_RECORDING_FILE ".tmp", "w");
     if (!file) {
         LOGE("can't open %s: %s", NOW_RECORDING_FILE ".tmp", strerror(errno));
@@ -203,6 +211,8 @@ static void record_saveFileName(const char *sFile) {
     fprintf(file, "%s", sFile);
     fclose(file);
     rename(NOW_RECORDING_FILE ".tmp", NOW_RECORDING_FILE);
+    if (recCtx->nbFramesTotal > 0)
+        record_setStartTime(recCtx);
 }
 
 int record_takePicture(RecordContext_t *recCtx, char *sFile) {
@@ -440,7 +450,9 @@ int record_start(RecordContext_t *recCtx) {
     record_saveStatus(recCtx, REC_statusRun);
     recCtx->nbFileIndex++;
 
-    record_saveFileName(sFile);
+    pthread_mutex_lock(&recCtx->mutex);
+    record_saveFileName(recCtx, sFile);
+    pthread_mutex_unlock(&recCtx->mutex);
 
     switch (recCtx->params.fileNaming) {
     case NAMING_CONTIGUOUS:
@@ -566,7 +578,7 @@ bool record_pack(RecordContext_t *recCtx) {
 
     recCtx->tickBegin = get_tickCount();
     recCtx->nbFileIndex++;
-    record_saveFileName(sFile);
+    record_saveFileName(recCtx, sFile);
     vi2venc_requestIFrame(recCtx->vv);
 
     pthread_mutex_unlock(&recCtx->mutex);
@@ -621,6 +633,8 @@ int vv_onFrame(void *vvPtr, uint8_t *frameData, int frameLen, VencFrameType_e fr
             return 0;
         }
         recCtx->ptsBase = pts;
+        clock_gettime(CLOCK_REALTIME, &recCtx->firstFrameAt);
+        record_setStartTime(recCtx);
 
 #if (0)
         VencSpspps_t veHeader = {NULL, 0, false};

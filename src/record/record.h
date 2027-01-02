@@ -4,6 +4,7 @@
 extern "C" {
 #endif
 
+#include <time.h>
 #include "vi2venc.h"
 #include "ai2aenc.h"
 #include "ai2ao.h"
@@ -79,6 +80,7 @@ typedef struct
     FFPack_t*  ff;
     uint32_t   tickBegin;
     uint32_t   nbFramesTotal;
+    struct timespec firstFrameAt;
     uint32_t   nbAudioFrames;
     int        nbVideoStreamIndex;
     int        nbAudioStreamIndex;
