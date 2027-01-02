@@ -73,6 +73,11 @@ You can change what the buttons do in `Goggles` > `Buttons`.
 
 - **OSD:** `OSD` > `Goggle OSD`. Warnings still show when it's hidden.
 - **Add the OSD later (HDZero only):** In `Recording`, set `File type` to `MP4`, then `OSD` to `Separate`. Then open the video in the [Walksnail OSD tool](https://github.com/avsaase/walksnail-osd-tool). For an action cam video, turn on `Chroma key` there and put the result over your video in a video editor.
+- **Antenna tracker:** Shows where the drone is, so that you can point your antennas at it. Needs a drone with GPS.
+  1. Turn on `OSD` > `Goggle OSD` > `Antenna tracker`. With HDZero, also show the coordinates in the OSD of your drone. Analog needs an ELRS backpack that passes them on, the official one does not yet.
+  2. Turn the drone on where you will stand and wait for `Move drone away`.
+  3. Put it at least 15 m away, look at it and double press the right button (`Center head`).
+  4. Keep the dot between the two lines.
 - **Picture:** `Picture` > `Adjust live`
 - **Customization:** `Goggles` > `Customization`. Your name in the OSD, the colors and the opening animation.
 - **No scan at every start:** Set `System` > `At start` to `Menu` or `Live video`.

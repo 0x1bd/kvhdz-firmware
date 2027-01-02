@@ -9,7 +9,7 @@ extern "C" {
 
 #define MENU_HUD_W 1280
 #define MENU_HUD_H 50
-#define HUD_ITEMS  18
+#define HUD_ITEMS  20
 
 typedef enum {
     HUD_TEXT,
@@ -17,6 +17,7 @@ typedef enum {
     HUD_SIGNAL,    // level[0] is 0 to 5
     HUD_ANTENNAS,  // bars levels, 0 to 5
     HUD_METER,     // level[0] is 0 to 100
+    HUD_TRACKER,   // level[0] is the angle to the drone, -180 to 180
 } hud_kind_t;
 
 typedef struct {

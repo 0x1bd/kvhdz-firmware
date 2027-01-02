@@ -80,6 +80,7 @@ static bool has_two_receivers(void) { return true; }
 #else
 static bool has_two_receivers(void) { return false; }
 #endif
+static bool has_tracker(void) { return g_setting.osd.element[OSD_GOGGLE_TRACKER].show; }
 static bool has_esp32(void) { return g_setting.has_all_features; }
 static bool elrs_is_on(void) { return g_setting.elrs.enable; }
 static bool can_send_channel(void) { return elrs_is_on() && (g_source_info.source == SOURCE_HDZERO || (g_source_info.source == SOURCE_AV_MODULE && source_has_tuner())); }
@@ -258,6 +259,7 @@ static const menu_item_t head_tracker[] = {
     {SWITCH("Tracking", ht.enable, "ht", "enable"), .saved = save_head_tracker},
     {ACTION("Center", ht_set_center_position), .text = text_position},
     {ACTION("Calibrate", calibrate_head_tracker)},
+    {ACTION("Drone is here", set_tracker_home), .text = text_tracker_home, .shown = has_tracker},
     {NUMBER("Range", ht.max_angle, "ht", "max_angle", 1, 360, 1), .changed = apply_max_angle},
     {CHOICE("Tilt alarm", ht.alarm_state, "ht", "alarm_state", "Off", "With video", "When armed")},
     {ACTION("Alarm angle", ht_set_alarm_angle), .text = text_alarm_angle},
@@ -291,6 +293,7 @@ static const menu_item_t info[] = {
     {SHOWN("Time left", TIME_LEFT, "time_left")},
     {SHOWN("Signal", VLQ, "vlq")},
     {SHOWN("Antennas", ANT0, "ant0"), .get = get_antennas, .set = set_antennas, .saved = save_antennas},
+    {SHOWN("Antenna tracker", TRACKER, "tracker")},
     {SHOWN("VTX temp", VTX_TEMP, "vtx_temp")},
     {SHOWN("Latency lock", LATENCY_LOCK, "latency_lock")},
     {SHOWN("Fan", TOPFAN_SPEED, "topfan_speed")},

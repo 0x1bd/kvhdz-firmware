@@ -191,6 +191,7 @@ typedef enum {
     OSD_GOGGLE_TEMP_RIGHT,
     OSD_GOGGLE_NAME,
     OSD_GOGGLE_TIME_LEFT,
+    OSD_GOGGLE_TRACKER,
 
     OSD_GOGGLE_NUM,
 } osd_goggle_element_e;

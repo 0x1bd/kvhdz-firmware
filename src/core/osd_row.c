@@ -6,10 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/antenna_tracker.h"
 #include "core/app_state.h"
 #include "core/battery.h"
 #include "core/common.hh"
 #include "core/dvr.h"
+#include "core/ht.h"
 #include "core/msp_displayport.h"
 #include "core/osd.h"
 #include "core/osd_move.h"
@@ -209,6 +211,17 @@ static void add_clock(hud_t *hud) {
         add(hud, OSD_GOGGLE_CLOCK_DATE, HUD_TEXT, normal(), "%s", date);
 }
 
+static void add_tracker(hud_t *hud) {
+    static const char *const hints[] = {"No GPS", "Move drone away", "Look at drone, center"};
+    const tracker_state_t state = tracker_get_state();
+    if (!wanted(OSD_GOGGLE_TRACKER, true))
+        return;
+    if (state == TRACKER_ON)
+        add(hud, OSD_GOGGLE_TRACKER, HUD_TRACKER, normal(), "%s", "")->level[0] = tracker_get_angle(ht_get_direction());
+    else
+        add(hud, OSD_GOGGLE_TRACKER, HUD_TEXT, normal(), "%s", hints[state]);
+}
+
 static void extra_to_end(hud_t *hud) {
     static hud_t from;
     from = *hud;
@@ -256,6 +269,7 @@ static void collect(hud_t *hud) {
         }
         add_recording(hud);
         add_time_left(hud);
+        add_tracker(hud);
     }
     if (wanted(OSD_GOGGLE_VRX_TEMP, g_temperature.is_overheat))
         add(hud, OSD_GOGGLE_VRX_TEMP, HUD_TEXT, ALERT, "Goggles too hot");
@@ -298,7 +312,7 @@ static void draw(part_t *p, const hud_item_t *item, float scale, bool fhd) {
 }
 
 static void update_part(part_t *p, const hud_item_t *item, float scale, bool fhd) {
-    const bool urgent = !p->visible || p->fhd != fhd || p->scale != scale || item->element == OSD_GOGGLE_CHANNEL || menu_is_live();
+    const bool urgent = !p->visible || p->fhd != fhd || p->scale != scale || item->element == OSD_GOGGLE_CHANNEL || item->kind == HUD_TRACKER || menu_is_live();
     if (!urgent && lv_tick_elaps(p->drawn_at) < UPDATE_MS)
         return;
     if (p->visible && p->fhd == fhd && p->scale == scale && !memcmp(&p->item, item, sizeof(*item)))
@@ -332,6 +346,8 @@ void osd_row_update(bool fhd) {
 
     const float dt = LV_CLAMP(1, lv_tick_elaps(updated_at), 50) / 1000.f;
     updated_at = lv_tick_get();
+    if (g_setting.osd.element[OSD_GOGGLE_TRACKER].show && g_source_info.source == SOURCE_HDZERO)
+        tracker_read_osd(fc_osd, lv_tick_get());
     collect(&hud);
     const int pad = lv_obj_get_style_pad_left(lv_obj_get_parent(parts[0].image[fhd]), 0);
     for (int i = 0; i < hud.count; i++) {

@@ -12,6 +12,7 @@
 #include "common.hh"
 #include "elrs.h"
 #include "ht.h"
+#include "core/antenna_tracker.h"
 #include "osd.h"
 
 #include "bmi270/accel_gyro.h"
@@ -355,7 +356,7 @@ static void calculate_orientation() {
     float gyrAngle[3], accAngle[3];
     float tmp;
 
-    if (!calibrating && !ht_data.enable)
+    if (!calibrating && !ht_data.enable && !g_setting.osd.element[OSD_GOGGLE_TRACKER].show)
         return;
 
     if (calibrating) {
@@ -377,6 +378,9 @@ static void calculate_orientation() {
 
     MadgwickAHRSupdateIMU(gyrAngle[0] * DEG_TO_RAD, gyrAngle[1] * DEG_TO_RAD, gyrAngle[2] * DEG_TO_RAD,
                           accAngle[0], accAngle[1], accAngle[2]);
+
+    if (!ht_data.enable)
+        return;
 
     // Adjust PTR relatice to user specified home position
     ht_data.panAngle = getYaw() - ht_data.panAngleHome;
@@ -410,7 +414,9 @@ static void calculate_orientation() {
 }
 
 void ht_set_center_position() {
-    if (ht_data.enable)
+    if (g_setting.osd.element[OSD_GOGGLE_TRACKER].show && tracker_center(ht_get_direction()))
+        osd_message(false, "%s", _lang("Antenna tracker centered"));
+    else if (ht_data.enable)
         osd_message(false, "%s", _lang("Head tracker centered"));
     else
         osd_message(true, "%s", _lang("Head tracker is off"));
@@ -428,6 +434,10 @@ void ht_enable() {
 void ht_disable() {
     ht_data.enable = 0;
     Set_HT_status(ht_data.enable, frame_period, sync_len);
+}
+
+float ht_get_direction() {
+    return -getYaw();
 }
 
 int16_t *ht_get_channels() {

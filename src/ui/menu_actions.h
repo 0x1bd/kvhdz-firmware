@@ -29,8 +29,9 @@ void set_right_click(int), set_right_press(int), set_right_double_click(int);
 void save_buttons(void);
 
 void calibrate_head_tracker(void);
-menu_text_t text_head_tracker, text_position, text_alarm_angle;
+menu_text_t text_head_tracker, text_tracker_home, text_position, text_alarm_angle;
 
+void set_tracker_home(void);
 int get_record_osd(void);
 void set_record_osd(int);
 void save_record_osd(void);

@@ -10,6 +10,7 @@
 #include <log/log.h>
 #include <minIni.h>
 
+#include "core/antenna_tracker.h"
 #include "core/common.hh"
 #include "core/elrs.h"
 #include "core/firmware.h"
@@ -186,6 +187,13 @@ void text_head_tracker(char *buf, int len, int value) {
     snprintf(buf, len, "%s", g_setting.ht.enable ? "On" : "Off");
 }
 
+void set_tracker_home(void) { tracker_set_home(); }
+
+void text_tracker_home(char *buf, int len, int value) {
+    snprintf(buf, len, "%s", tracker_has_home() ? "Set" : tracker_get_state() == TRACKER_NO_GPS ? "No GPS"
+                                                                                                : "Not set");
+}
+
 void text_position(char *buf, int len, int value) {
     const int16_t *c = ht_get_channels();
     if (g_setting.ht.enable)
@@ -231,7 +239,7 @@ void save_antennas(void) {
 void reset_row(void) {
     static char *const keys[OSD_GOGGLE_NUM] = {"topfan_speed", "latency_lock", "vtx_temp", "vrx_temp", "battery_low", "battery_voltage",
                                               "clock_date", "clock_time", "channel", "sd_rec", "vlq", "ant0", "ant1", "ant2", "ant3",
-                                              "goggle_temp_top", "goggle_temp_left", "goggle_temp_right", [OSD_GOGGLE_TIME_LEFT] = "time_left"};
+                                              "goggle_temp_top", "goggle_temp_left", "goggle_temp_right", [OSD_GOGGLE_TIME_LEFT] = "time_left", [OSD_GOGGLE_TRACKER] = "tracker"};
     for (int i = 0; i < OSD_GOGGLE_NUM; i++) {
         if (!keys[i])
             continue;

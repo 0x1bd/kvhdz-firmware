@@ -21,6 +21,9 @@
 #define SIGNAL    5 // bars
 #define METER     110
 #define OUTLINE   2
+#define TRACKER   240
+#define ARROW     18 // the drone
+#define TRACKED   90 // degrees to each side
 
 uint32_t menu_hud_mark(void) {
     return g_setting.osd.color ? osd_colors[g_setting.osd.color] : 0xFF2828; // white is too close to the text
@@ -44,6 +47,8 @@ static float item_width(const hud_item_t *item) {
         return SIGNAL * BAR_STEP;
     if (item->kind == HUD_METER)
         return METER;
+    if (item->kind == HUD_TRACKER)
+        return TRACKER;
     if (item->kind == HUD_ANTENNAS)
         return item->bars * BAR_STEP;
 
@@ -75,6 +80,21 @@ static void draw_hud_item(const hud_item_t *item, float x, float base, float s) 
         const int w = lroundf(METER * s), h = lroundf(16 * s), left = lroundf(x), top = lroundf(base - (high + h) / 2);
         draw_box(left, top, w, h, empty);
         draw_box(left, top, w * item->level[0] / 100, h, item->color);
+        return;
+    }
+    if (item->kind == HUD_TRACKER) {
+        const float mid = x + TRACKER / 2.f * s, y = base - high / 2, edge = (TRACKER - ARROW) / 2.f;
+        const int angle = item->level[0], side = angle < 0 ? -1 : 1;
+        draw_box(lroundf(x), lroundf(y - 2 * s), lroundf(TRACKER * s), LV_MAX(2, lroundf(4 * s)), empty);
+        for (int i = -1; i <= 1; i += 2) // where the antennas point
+            draw_bar(mid + i * 24 * s, base - high, base, 5 * s, item->color);
+        if (LV_ABS(angle) <= TRACKED) {
+            draw_bar(mid + angle * edge / TRACKED * s, y - ARROW / 2.f * s, y + ARROW / 2.f * s, ARROW * s, item->color);
+            return;
+        }
+        const float tip = mid + side * TRACKER / 2.f * s;
+        for (int i = 0; i < 5; i++)
+            draw_bar(tip - side * (i * 4 + 2) * s, y - (i * 3 + 2) * s, y + (i * 3 + 2) * s, 5 * s, item->color);
         return;
     }
     if (item->kind == HUD_RECORDING) {

@@ -18,6 +18,7 @@
 #include <log/log.h>
 #include <minIni.h>
 
+#include "core/antenna_tracker.h"
 #include "core/app_state.h"
 #include "core/battery.h"
 #include "core/common.hh"
@@ -389,6 +390,9 @@ void msp_process_packet() {
             break;
         case MSP_SET_OSD_ELEM:
             handle_osd(packet.payload, packet.payload_size);
+            break;
+        case MSP_CRSF_TELEMETRY:
+            tracker_crsf(packet.payload, packet.payload_size);
             break;
         case MSP_SET_HT_ENABLE:
             if (packet.payload_size > 0) {

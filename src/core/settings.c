@@ -472,6 +472,7 @@ void settings_load(void) {
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_TEMP_LEFT], "goggle_temp_left", &g_setting_defaults.osd.element[OSD_GOGGLE_TEMP_LEFT]);
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_TEMP_RIGHT], "goggle_temp_right", &g_setting_defaults.osd.element[OSD_GOGGLE_TEMP_RIGHT]);
     settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_TIME_LEFT], "time_left", &g_setting_defaults.osd.element[OSD_GOGGLE_TIME_LEFT]);
+    settings_load_osd_element(&g_setting.osd.element[OSD_GOGGLE_TRACKER], "tracker", &g_setting_defaults.osd.element[OSD_GOGGLE_TRACKER]);
 
     // power
     g_setting.power.voltage = ini_getl("power", "voltage_mv", g_setting_defaults.power.voltage, SETTING_INI);

@@ -61,6 +61,7 @@ void ht_set_maxangle(int angle);
 void ht_set_alarm_angle();
 void ht_set_center_position();
 int16_t *ht_get_channels();
+float ht_get_direction(); // to the right, from an unknown start
 void head_alarm_init();
 
 extern uint8_t oled_is_sleep;
