@@ -115,7 +115,13 @@ static void apply_correction(void) { g_battery.offset = g_setting.power.calibrat
 
 static void save_format(void) {
     ini_puts("record", "type", g_setting.record.format_ts ? "ts" : "mp4", REC_CONF);
+    if (g_setting.record.format_ts && g_setting.record.osd_file) {
+        g_setting.record.osd = true;
+        g_setting.record.osd_file = false;
+        save_record_osd();
+    }
 }
+static int usable_record_osd(void) { return g_setting.record.format_ts ? 2 : 4; }
 
 static void save_cells(void) { // counts the cells again if that is automatic
     battery_init();
@@ -216,7 +222,7 @@ static const menu_item_t picture[] = {
 
 static const menu_item_t recording[] = {
     {CHOICE("Start", record.mode_manual, "record", "mode_manual", "Automatic", "Manual")},
-    {.name = "OSD", .type = MENU_CHOICE, .options = (const char *const[]){"Off", "In video", "Separate", "Both", NULL}, .get = get_record_osd, .set = set_record_osd, .saved = save_record_osd},
+    {.name = "OSD", .type = MENU_CHOICE, .options = (const char *const[]){"Off", "In video", "Separate", "Both", NULL}, .usable = usable_record_osd, .needs = "needs MP4", .get = get_record_osd, .set = set_record_osd, .saved = save_record_osd},
     {SWITCH("Sound", record.audio, "record", "audio")},
     {CHOICE("Sound from", record.audio_source, "record", "audio_source", "Mic", "Line in", "AV in"), .shown = has_sound},
     {CHOICE("Quality", record.bitrate_scale, "record", "bitrate_scale", "Normal", "1/2", "1/4")},
@@ -381,6 +387,8 @@ const char *const *menu_item_options(const menu_item_t *item) {
 static int highest(const menu_item_t *item) {
     if (item->type == MENU_NUMBER)
         return item->max;
+    if (item->usable)
+        return item->usable() - 1;
     const char *const *options = menu_item_options(item);
     int count = 0;
     while (options && options[count])

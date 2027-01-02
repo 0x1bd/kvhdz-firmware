@@ -72,7 +72,7 @@ It only installs its own updates, so go back to Ripples 1.2.3 first. This resets
 You can change what the buttons do in `Goggles` > `Buttons`.
 
 - **OSD:** `OSD` > `Goggle OSD`. Warnings still show when it's hidden.
-- **Add the OSD later (HDZero only):** Set `Recording` > `OSD` to `Separate` and `File type` to `MP4`. Then open the video in the [Walksnail OSD tool](https://github.com/avsaase/walksnail-osd-tool). For an action cam video, turn on `Chroma key` there and put the result over your video in a video editor.
+- **Add the OSD later (HDZero only):** In `Recording`, set `File type` to `MP4`, then `OSD` to `Separate`. Then open the video in the [Walksnail OSD tool](https://github.com/avsaase/walksnail-osd-tool). For an action cam video, turn on `Chroma key` there and put the result over your video in a video editor.
 - **Picture:** `Picture` > `Adjust live`
 - **Customization:** `Goggles` > `Customization`. Your name in the OSD, the colors and the opening animation.
 - **No scan at every start:** Set `System` > `At start` to `Menu` or `Live video`.

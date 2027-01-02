@@ -349,8 +349,12 @@ static void draw_value(const menu_item_t *m) {
         const float d = i - value;
         float away;
         const float y = row_y(d, &away), alpha = row_alpha(d);
-        if (d > -4 && d < 4)
-            draw_text(1240, y, size - away * (size - 52), away < .5f ? DRAW_WHITE : DRAW_LIGHT, true, alpha, "%s", options[i]);
+        if (d <= -4 || d >= 4)
+            continue;
+        const bool usable = !m->usable || i < m->usable();
+        draw_text(1240, y, size - away * (size - 52), !usable ? DRAW_GRAY : away < .5f ? DRAW_WHITE : DRAW_LIGHT, true, alpha, "%s", options[i]);
+        if (!usable)
+            draw_text(1240 - widest_option(m, 52) - 36, y, 40, DRAW_GRAY, true, alpha, "%s", m->needs);
     }
 }
 

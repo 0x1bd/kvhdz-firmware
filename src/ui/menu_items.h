@@ -34,6 +34,8 @@ typedef struct menu_item {
 
     const char *const *options;
     const char *const *(*choices)(void); // instead of options
+    int (*usable)(void); // the options after these are gray
+    const char *needs;   // what the gray ones need
     int min, max, step;
 
     void (*run)(void);

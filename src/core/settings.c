@@ -487,7 +487,7 @@ void settings_load(void) {
     g_setting.record.format_ts = settings_get_bool("record", "format_ts", g_setting_defaults.record.format_ts);
     g_setting.record.bitrate_scale = ini_getl("record", "bitrate_scale", g_setting_defaults.record.bitrate_scale, SETTING_INI);
     g_setting.record.osd = settings_get_bool("record", "osd", g_setting_defaults.record.osd);
-    g_setting.record.osd_file = settings_get_bool("record", "osd_file", g_setting_defaults.record.osd_file);
+    g_setting.record.osd_file = !g_setting.record.format_ts && settings_get_bool("record", "osd_file", g_setting_defaults.record.osd_file);
     g_setting.record.audio = settings_get_bool("record", "audio", g_setting_defaults.record.audio);
     g_setting.record.audio_source = ini_getl("record", "audio_source", g_setting_defaults.record.audio_source, SETTING_INI);
     g_setting.record.naming = ini_getl("record", "naming", g_setting_defaults.record.naming, SETTING_INI);
