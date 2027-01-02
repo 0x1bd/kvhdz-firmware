@@ -32,6 +32,7 @@
 #define ALERT        0xFF4646 // DRAW_RED is too dark for text
 #define HIDDEN       0xA0A0A0 // selected in the menu, but off
 #define UPDATE_MS    500
+#define LOCKED_MS    2000
 #define HDZERO_SCALE (40.f / MENU_HUD_H) // the OSD of the drone starts at y 40
 
 typedef struct {
@@ -69,8 +70,12 @@ int osd_row_count(int y, int h) {
 
 // What has nothing to show is still visible while it is selected in the menu, or while something is moved.
 static bool wanted(osd_goggle_element_e element, bool has_value) {
+    static enum { CLOSED, OFF, ON } menu[OSD_GOGGLE_NUM];
     const bool *show = &g_setting.osd.element[element].show;
-    extra[element] = menu_is_live() && !(*show && has_value);
+    if (!menu_is_live())
+        menu[element] = CLOSED, extra[element] = false;
+    else if (menu[element] != (*show ? ON : OFF)) // stays in its place when the value comes and goes
+        menu[element] = *show ? ON : OFF, extra[element] = !(*show && has_value);
     return (*show && (has_value || osd_move_is_on())) || menu_is_at(show);
 }
 
@@ -219,6 +224,13 @@ static void extra_to_end(hud_t *hud) {
                 hud->items[hud->count++] = from.items[i];
 }
 
+static bool is_locked(void) { // doesn't blink with a lock that comes and goes
+    static uint32_t unlocked_at;
+    if (!g_latency_locked)
+        unlocked_at = lv_tick_get();
+    return lv_tick_elaps(unlocked_at) >= LOCKED_MS;
+}
+
 static void collect(hud_t *hud) {
     const bool preview = g_app_state == APP_STATE_OSD_ELEMENT_PREV;
     const bool hdzero = g_source_info.source == SOURCE_HDZERO, analog = g_source_info.source == SOURCE_AV_MODULE && source_has_tuner();
@@ -242,7 +254,7 @@ static void collect(hud_t *hud) {
     add_battery(hud, visible);
     if (visible) {
         add_reception(hud, hdzero, analog);
-        if (wanted(OSD_GOGGLE_LATENCY_LOCK, g_latency_locked))
+        if (wanted(OSD_GOGGLE_LATENCY_LOCK, is_locked()))
             add(hud, OSD_GOGGLE_LATENCY_LOCK, HUD_TEXT, normal(), "Locked");
         if (wanted(OSD_GOGGLE_TOPFAN_SPEED, true))
             add(hud, OSD_GOGGLE_TOPFAN_SPEED, HUD_TEXT, normal(), "Fan %d", fan_speed.top);
